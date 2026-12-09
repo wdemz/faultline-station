@@ -4,6 +4,7 @@ const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
 const Pickup = preload("res://scenes/items/AbilityPickup.tscn")
 const Enemy = preload("res://scenes/enemies/BasicEnemy.tscn")
+const Chest = preload("res://scenes/items/DescentChest.tscn")
 const CHECKPOINT_SIZE := Vector2(32, 52)
 const SIGN_SIZE := Vector2(235, 26)
 
@@ -100,6 +101,11 @@ func _populate() -> void:
         pickup.ability_id = entry["ability"]
         $Entities.add_child(pickup)
         _style_pickup(pickup)
+    if data.has("chests"):
+        for entry: Dictionary in data["chests"]:
+            var chest := Chest.instantiate()
+            chest.position = Config.point(entry["position"])
+            $Entities.add_child(chest)
     for entry: Dictionary in data["hidden_regions"]:
         _add_secret(entry)
     for entry: Dictionary in data["signs"]:

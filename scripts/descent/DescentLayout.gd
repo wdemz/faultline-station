@@ -91,6 +91,7 @@ static func build(key: String, entry: String) -> Dictionary:
     var enemies: Array = []
     var checkpoints: Array = []
     var items: Array = []
+    var chests: Array = []
     var signs: Array = []
     var hidden: Array = []
     var spiral := false
@@ -130,6 +131,7 @@ static func build(key: String, entry: String) -> Dictionary:
             ground = [_rect(1296, 224, 96, 16), _rect(1712, 224, 96, 16)]
             floor_gap = NAVE_GAP + Vector2.ONE * ROOM_STRIDE
             items = [_item("double_jump", 1655, 259)]
+            chests = [_chest(2109, 250)]
             checkpoints = [_checkpoint("白石医室", 2382, FLOOR), _checkpoint("玫瑰窗", 814, FLOOR)]
             enemies = [_enemy(1850, 1720, 1889), _enemy(646, 555, 727), _enemy(363, 275, 459)]
             routes = [_gate(119, FLOOR, "S1", "", "W  下行竖井", 46.0)]
@@ -214,7 +216,7 @@ static func build(key: String, entry: String) -> Dictionary:
         spawn.x = chapter_x(spawn.x)
         for tiles: Array in ground + walls:
             tiles[0] = int(chapter_x(tiles[0] * TILE)) / TILE
-        for point: Dictionary in checkpoints + items + enemies + signs + hidden:
+        for point: Dictionary in checkpoints + items + enemies + signs + hidden + chests:
             point["position"][0] = chapter_x(point["position"][0])
         for enemy: Dictionary in enemies:
             for limit in 2:
@@ -258,7 +260,7 @@ static func build(key: String, entry: String) -> Dictionary:
         "spiral": spiral,
         "fall_y": height + 18, "ground": ground, "walls": walls, "checkpoints": checkpoints,
         "floor_gap": floor_gap, "passages": passages,
-        "enemies": enemies, "items": items, "signs": signs, "hidden_regions": hidden,
+        "enemies": enemies, "items": items, "chests": chests, "signs": signs, "hidden_regions": hidden,
         "routes": routes, "ending": ending, "ending_message": ending_message,
     }
 
@@ -336,6 +338,10 @@ static func _checkpoint(id: String, x: int, floor_y: int) -> Dictionary:
 
 static func _item(id: String, x: int, y: int) -> Dictionary:
     return {"ability": id, "id": id + "_unlock", "position": [x, y]}
+
+
+static func _chest(x: int, y: int) -> Dictionary:
+    return {"position": [x, y]}
 
 
 static func _enemy(x: int, left: int, right: int) -> Dictionary:
