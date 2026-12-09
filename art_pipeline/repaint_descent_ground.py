@@ -184,6 +184,51 @@ def surface(key, config, seed):
     output.save(OUTPUT / f"{key}.png", optimize=True)
 
 
+def infirmary_floor_extension():
+    """Carry the side gallery's painted stone courses into the infirmary."""
+    with Image.open(ASSETS / "passages/03_04_side_gallery_repaint.png") as gallery:
+        gallery_strip = gallery.convert("RGB").crop((0, STRIP_TOP, gallery.width, BOTTOM))
+    with Image.open(OUTPUT / "04.png") as floor:
+        # The gallery overlaps the first 128 pixels of the room.
+        room = floor.convert("RGBA").crop((192 + 128, 0, 192 + 640, floor.height))
+
+    gallery_rgb = np.asarray(gallery_strip, dtype=float)
+    extension_light = np.asarray(room.convert("RGB").filter(ImageFilter.GaussianBlur(14)), dtype=float)
+    extension_light *= (0.84, 0.89, 0.93)
+    xx, yy = np.meshgrid(np.arange(room.width), np.arange(room.height))
+
+    # Sample away from the gallery's window beams. Repeat along x so the hand-painted
+    # horizontal joints stay on the same rows as the original floor.
+    stone = gallery_strip.crop((83, 0, 383, gallery_strip.height)).convert("L")
+    detail = np.asarray(stone, dtype=float) - np.asarray(stone.filter(ImageFilter.GaussianBlur(10)), dtype=float)
+    overlap = 38
+    repeat = stone.width - overlap
+    sample_x = (xx - (yy - 72) * 0.47 + 82).astype(int) % repeat
+    sample_blend = 1 - ramp(sample_x / overlap)
+    surface_detail = detail[yy, sample_x] * (1 - sample_blend)
+    surface_detail += detail[yy, np.minimum(sample_x + repeat, stone.width - 1)] * sample_blend
+
+    edge_light = np.asarray(gallery_strip.filter(ImageFilter.GaussianBlur(10)), dtype=float)[:, -1:]
+    light_blend = ramp(xx / 160)[:, :, None]
+    lighting = edge_light * (1 - light_blend) + extension_light * light_blend
+    paint = lighting + surface_detail[:, :, None]
+    edge_blend = ramp(xx / 26)[:, :, None]
+    gallery_edge = gallery_rgb[yy, gallery_strip.width - 1 - np.minimum(xx, 26)]
+    paint = gallery_edge * (1 - edge_blend) + paint * edge_blend
+
+    extension = Image.fromarray(np.uint8(np.rint(np.clip(paint, 0, 255)))).convert("RGBA")
+    # Preserve the room's rear floor edge and keep the original wall visible above it.
+    edge_alpha = ramp((yy + STRIP_TOP - 254) / 8)
+    alpha = edge_alpha * (1 - edge_blend[:, :, 0])
+    alpha += (np.asarray(room.getchannel("A"), dtype=float) / 255) * edge_blend[:, :, 0]
+    extension.putalpha(Image.fromarray(np.uint8(np.rint(alpha * 255))))
+
+    strip = Image.new("RGBA", (gallery_strip.width + room.width, room.height))
+    strip.paste(gallery_strip, (0, 0))
+    strip.paste(extension, (gallery_strip.width, 0))
+    strip.save(OUTPUT / "03_04_infirmary.png", optimize=True)
+
+
 def deck_tiles(key, width, top_depth, face_depth, color, seed):
     rng = Random(seed)
     base = ImageColor.getrgb(color)
@@ -302,6 +347,7 @@ if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
     for index, (key, profile) in enumerate(ROOMS.items()):
         surface(key, profile, 1721 + index)
+    infirmary_floor_extension()
     deck_tiles("S3", 160, 6, 48, "#685952", 702)
     deck_tiles("S4", 480, 14, 32, "#778792", 803)
     balcony_well()

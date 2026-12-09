@@ -4,7 +4,7 @@ const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Scenery = preload("res://scripts/descent/DescentScenery.gd")
 const ROOMS := [
     "heaven", "mortal", "abyss",
-    "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
+    "01", "02", "03", "04", "05", "06", Layout.WORKSHOP, Layout.CLINIC, "09", "10", "11", "12",
     "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S1", "S2", "S3", "S4",
 ]
 
@@ -72,13 +72,15 @@ func _show_room() -> void:
             if key in Layout.CHAPTER[realm]:
                 data["realm"] = realm
                 break
-        if key == "02":
-            data["floor_gap"] = Layout.NAVE_GAP
     room_size = Vector2(data["width"], data["height"])
+    if key == "abyss":
+        room_size.y = Layout.CELLAR_BOTTOM
     camera.limit_right = int(room_size.x)
     camera.limit_bottom = int(room_size.y)
     camera.position = room_size * 0.5
-    if key in Layout.CHAPTER:
+    if key == "abyss":
+        camera.position = Vector2(Layout.ANATOMY_X + Layout.ANATOMY_WIDTH * 0.5, Layout.CELLAR_BOTTOM * 0.25)
+    elif key in Layout.CHAPTER:
         camera.position.x = Layout.ROOM_WIDTH * 0.5 if key == "mortal" else (
             Layout.ROOM_STRIDE * 3 - Layout.PASSAGE_WIDTH * 0.5)
     elif key == "S4":

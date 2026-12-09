@@ -7,6 +7,8 @@ const Constants = preload("res://scripts/utils/Constants.gd")
 
 signal health_changed(current: int, maximum: int)
 signal died
+signal attack_started
+signal floor_impact(collider: Object, speed: float)
 var tuning: Dictionary
 var health: int
 var facing := 1.0
@@ -41,6 +43,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
     if state == State.DEATH:
         return
+    var was_grounded := is_grounded()
     immunity_left = maxf(0.0, immunity_left - delta)
     hurt_left = maxf(0.0, hurt_left - delta)
     attack_left = maxf(0.0, attack_left - delta)
@@ -68,9 +71,15 @@ func _physics_process(delta: float) -> void:
             _attack()
     var use_ground_motion: bool = hurt_left == 0.0 and not ability_motion and not input["jump"]
     _on_ground_path = ground_motion.is_valid() and ground_motion.call(input["x"], delta,
-        is_grounded(), use_ground_motion)
+        was_grounded, use_ground_motion)
     if not _on_ground_path:
+        var fall_speed := velocity.y
         move_and_slide()
+        if not was_grounded and is_on_floor() and fall_speed > 0.0 and floor_impact.has_connections():
+            for index in get_slide_collision_count():
+                var contact := get_slide_collision(index)
+                if contact.get_normal().dot(up_direction) >= cos(floor_max_angle):
+                    floor_impact.emit(contact.get_collider(), fall_speed)
     _update_state()
 
 ## Add an ability and resolve motion arbitration in descending priority.
@@ -85,6 +94,7 @@ func _install(id: String) -> void:
 ## Query only enemy bodies inside a rectangle in front of the player.
 func _attack() -> void:
     attack_left = tuning["attack_time"]
+    attack_started.emit()
     var shape := RectangleShape2D.new()
     shape.size = Vector2(tuning["attack_reach"], tuning["attack_height"])
     var center := global_position + Vector2(facing * shape.size.x / 2.0, 0)

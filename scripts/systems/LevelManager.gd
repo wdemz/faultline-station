@@ -22,7 +22,9 @@ func load_progress(progress: Dictionary) -> Error:
     if level_id is not String:
         return ERR_FILE_CORRUPT
     var scene_path := Descent.SCENE
-    if level_id != Descent.ID:
+    if level_id == Descent.ID:
+        scene_path = Descent.SCENE_PATHS.get(progress.get("section"), scene_path)
+    else:
         var level := Config.read(Constants.LEVEL)
         if level_id != level["id"]:
             return ERR_FILE_CORRUPT

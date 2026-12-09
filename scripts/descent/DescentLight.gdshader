@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+#include "res://scripts/descent/TheatreRain.gdshaderinc"
+
 uniform vec3 shadow_tint : source_color = vec3(0.14, 0.18, 0.23);
 uniform vec3 light_tint : source_color = vec3(0.97, 0.85, 0.65);
 uniform float strength = 0.0;
@@ -25,6 +27,21 @@ float grain(vec2 point) {
 
 void fragment() {
 	vec3 paint = COLOR.rgb;
+	if (animated_rain) {
+		vec2 rain_pixel = floor(world - vec2(rain_origin_x, 0.0));
+		vec2 mask = rain_coverage(UV, rain_pixel.y);
+		float coverage = max(mask.r, mask.g);
+		if (coverage > 0.0) {
+			// Soften painted cyan streaks before drawing the moving ones.
+			vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
+			vec3 left = min(texture(TEXTURE, UV - 2.0 * dx).rgb, texture(TEXTURE, UV - 3.0 * dx).rgb) * tint.rgb;
+			vec3 right = min(texture(TEXTURE, UV + 2.0 * dx).rgb, texture(TEXTURE, UV + 3.0 * dx).rgb) * tint.rgb;
+			float highlight = smoothstep(0.012, 0.050, paint.g - max(left.g, right.g));
+			float cyan = smoothstep(0.045, 0.13, paint.g - paint.r);
+			paint = mix(paint, min(paint, (left + right) * 0.5), highlight * cyan * coverage);
+			paint += rain_streak_color(rain_pixel, mask) * tint.rgb;
+		}
+	}
 	if (painted_floor) {
 		float depth = world.y - floor_y;
 		float worn = smoothstep(-35.0, -9.0, depth) *

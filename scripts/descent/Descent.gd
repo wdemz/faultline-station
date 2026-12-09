@@ -6,6 +6,8 @@ const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
 const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Sentinel = preload("res://scripts/descent/Sentinel.gd")
+const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
+const AnatomyFloor = preload("res://scripts/descent/AnatomyFloor.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
 const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
@@ -16,8 +18,10 @@ const RELICS := {
     "wall_climb": preload("res://assets/descent/modules/relic_wall_climb.png"),
 }
 const PROFESSIONS_CONFIG := "res://config/descent_professions.json"
-const CHAPTER_LAYOUT_VERSION := 1
+const CHAPTER_LAYOUT_VERSION := 2
+const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
 
+@export var initial_section := "B1"
 var section := "B1"
 var entry := ""
 var transferring := false
@@ -33,10 +37,13 @@ var profession_id := ""
 var _professions: Dictionary = {}
 var _passage_barrier_x := 0
 var _scenery: Scenery
+var _workshop: WorkshopPuzzle
+var _anatomy_floor: AnatomyFloor
+var _anatomy_hint: Label
 
 
 func _level_data() -> Dictionary:
-    var stored: Variant = progress.get("section", "B1")
+    var stored: Variant = progress.get("section", initial_section)
     section = stored if stored in Layout.ROOMS else "B1"
     var arrival: Variant = progress.get("entry", "")
     entry = arrival if arrival is String else ""
@@ -45,10 +52,15 @@ func _level_data() -> Dictionary:
         entry = ""
         progress.erase("position")
         progress.erase("checkpoint")
+    if section == "mortal":
+        _migrate_workshop_progress()
     var layout := Layout.build(section, entry)
     _passage_barrier_x = layout["passage_barrier_x"]
-    if section in Layout.CHAPTER and progress.get("chapter_layout", 0) == 0:
-        _restore_old_chapter_position(layout)
+    var saved_layout: int = int(progress.get("chapter_layout", 0))
+    if section in Layout.CHAPTER and saved_layout == 0:
+        _restore_old_chapter_position()
+    if section == "abyss" and saved_layout < CHAPTER_LAYOUT_VERSION:
+        _migrate_abyss_floor()
     var catalog := Config.read(PROFESSIONS_CONFIG)
     _professions = catalog.get("professions", {})
     set_profession(catalog.get("default_profession", ""))
@@ -58,20 +70,47 @@ func _level_data() -> Dictionary:
     return layout
 
 
-func _restore_old_chapter_position(layout: Dictionary) -> void:
+func _restore_old_chapter_position() -> void:
     var point: Variant = progress.get("position")
     if point is not Array or point.size() != 2 or (point[0] is not float and point[0] is not int):
         return
     var x := float(point[0])
-    if section == "mortal" and x > 1856.0 and x < 2144.0:
-        # Old saves in the workshop ravine resume on the nearest bank of the new crossing.
-        var gap: Vector2 = layout["passages"].back()["gap"]
-        point[0] = gap.x - Layout.TILE if x < 2000.0 else gap.y + Layout.TILE
-        point[1] = Layout.FLOOR - Layout.CHECKPOINT_HEIGHT
-    elif x >= 0.0 and x < 4 * Layout.ROOM_WIDTH:
+    if x >= 0.0 and x < 4 * Layout.ROOM_WIDTH:
         point[0] = Layout.chapter_x(x)
     else:
         progress.erase("position")
+
+
+func _migrate_abyss_floor() -> void:
+    var point: Variant = progress.get("position")
+    if point is Array and point.size() == 2 and (point[0] is float or point[0] is int) \
+            and (point[1] is float or point[1] is int):
+        if point[0] >= 0 and point[0] < Layout.ANATOMY_X and point[1] >= 0 and point[1] < 360:
+            point[1] += Layout.CELLAR_TOP
+            progress[ANATOMY_FLOOR_BROKEN] = true
+    if progress.get("checkpoint") in ["黑石祭坛", "地窖灯火"]:
+        progress[ANATOMY_FLOOR_BROKEN] = true
+
+
+func _migrate_workshop_progress() -> void:
+    var old_layout: bool = progress.get("chapter_layout", 0) == 0
+    var first_workshop_x := 2 * Layout.ROOM_WIDTH if old_layout else Layout.THEATRE_BACKSTAGE_DIVIDER_X
+    var first_clinic_x := 3 * (Layout.ROOM_WIDTH if old_layout else Layout.ROOM_STRIDE)
+    var point: Variant = progress.get("position")
+    var x := -1.0
+    if point is Array and point.size() == 2 and (point[0] is float or point[0] is int):
+        x = float(point[0])
+    if x >= first_clinic_x:
+        section = Layout.CLINIC
+        point[0] = x - first_clinic_x
+        progress["workshop_hammer"] = true
+        progress["workshop_glass_broken"] = true
+    elif x >= first_workshop_x or entry == "backstage_right" or (
+            x < 0.0 and progress.get("checkpoint") == Layout.WORKSHOP_CHECKPOINT):
+        section = Layout.WORKSHOP
+        progress.erase("position")
+    if section != "mortal":
+        entry = ""
 
 
 func _ready() -> void:
@@ -84,14 +123,14 @@ func _ready() -> void:
     if _passage_barrier_x > 0:
         _add_passage_barrier(_passage_barrier_x)
     if section == "mortal":
-        _add_theatre_stage()
-        _add_passage_barrier(Layout.THEATRE_HALL_RIGHT_X)
-        _add_passage_barrier(Layout.THEATRE_BACKSTAGE_DIVIDER_X)
+        _add_one_way_platform(Layout.THEATRE_STAGE, "TheatreStage")
     if data["spiral"]:
         player.floor_snap_length = 5.0
     _scenery = Scenery.new()
     add_child(_scenery)
     _scenery.build(data, player.camera, player)
+    if section == "mortal":
+        _scenery.set_theatre_curtain_open(progress.get("theatre_curtain_open") == true, false)
     if _passage_barrier_x > 0:
         _update_passage_camera()
     for shape in player.visual.get_children():
@@ -104,8 +143,29 @@ func _ready() -> void:
     player.visual.add_child(sprite)
     player.slash.color = Color("#f8ddad99")
     _style_interface()
+    if section == Layout.WORKSHOP:
+        _workshop = WorkshopPuzzle.new()
+        add_child(_workshop)
+        _workshop.build(player, progress)
+        _workshop.hammer_collected.connect(hud.show_notice.bind("拾取了修理锤", "靠近钟表台后方的大蓝窗，按 J 敲碎玻璃。"))
+        _workshop.glass_broken.connect(_on_workshop_glass_broken)
+    elif section == "abyss":
+        for surface: Rect2i in Layout.ANATOMY_PLATFORMS:
+            _add_one_way_platform(surface, "AnatomyPlatform")
+        _anatomy_floor = AnatomyFloor.new()
+        _anatomy_floor.build(progress.get(ANATOMY_FLOOR_BROKEN) == true)
+        $Terrain.add_child(_anatomy_floor)
+        if _anatomy_floor.broken:
+            _scenery.show_anatomy_cellar_light()
+        player.floor_impact.connect(_on_anatomy_floor_impact)
+        _anatomy_hint = _badge($Signs, Layout.PALETTE["abyss"])
+        _anatomy_hint.text = "从高台跳下，踩碎裂石地板"
+        _anatomy_hint.reset_size()
+        _update_anatomy_camera()
+        player.camera.reset_smoothing()
+        player.camera.force_update_scroll()
     if progress.erase("room_arrival"):
-        if (section in ["heaven", "abyss"]
+        if (section in ["heaven", "abyss"] or (section == Layout.WORKSHOP and entry == "clinic")
                 or (section == Layout.THEATRE_BACKSTAGE and entry == "right")
                 or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
@@ -115,6 +175,13 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
     if _passage_barrier_x > 0:
         _update_passage_camera()
+    if _anatomy_floor:
+        _update_anatomy_camera()
+        var slab := Layout.ANATOMY_SLAB.get_center()
+        _anatomy_hint.visible = (not _anatomy_floor.broken
+            and absf(player.position.x - slab.x) < 164.0 and player.position.y < Layout.FLOOR)
+        if _anatomy_hint.visible:
+            _move_prompt(_anatomy_hint, Vector2(slab.x, Layout.FLOOR - 27))
     var room := current_room()
     if room != _displayed_room:
         _displayed_room = room
@@ -123,6 +190,8 @@ func _process(_delta: float) -> void:
     var distance_squared := Layout.GATE_REACH * Layout.GATE_REACH
     for route: Dictionary in data["routes"]:
         if route["hint"].is_empty():
+            continue
+        if route.get("theatre_curtain", false) and not _at_theatre_curtain():
             continue
         if route.has("arrival") and (route["x"] < _passage_barrier_x) != (player.position.x < _passage_barrier_x):
             continue
@@ -133,20 +202,67 @@ func _process(_delta: float) -> void:
             closest = route
     if closest != nearby_route:
         nearby_route = closest
-        route_label.text = nearby_route.get("hint", "")
-        route_label.reset_size()
-        route_label.visible = not nearby_route.is_empty()
+        _update_route_prompt()
     if route_label.visible:
         _move_prompt(route_label, Vector2(nearby_route["x"],
             nearby_route["floor"] - nearby_route["prompt_height"] - 3.0))
-        var direction: int = nearby_route.get("curtain_direction", 0)
-        if (player.velocity.x * direction > 0 and player.is_on_floor()
-                and absf(player.position.x - nearby_route["x"]) <= Layout.CURTAIN_WALK_REACH):
+        var direction: int = nearby_route.get("walk_direction", 0)
+        if (_route_unlocked(nearby_route) and player.velocity.x * direction > 0 and player.is_on_floor()
+                and absf(player.position.x - nearby_route["x"]) <= Layout.WALK_GATE_REACH):
             _travel(nearby_route)
     if gap_label:
         gap_label.visible = absf(player.position.x - _gap_takeoff.x) <= 155.0
         if gap_label.visible:
             _move_prompt(gap_label, _gap_takeoff + Vector2(65.0, -57.0))
+
+
+func _at_theatre_curtain() -> bool:
+    var feet_y: float = player.position.y + player.body_half_height()
+    return player.is_on_floor() and absf(feet_y - Layout.THEATRE_STAGE.position.y) < 2.0
+
+
+func _is_on_abyss_lower_floor(at: Vector2) -> bool:
+    return at.y > Layout.FLOOR + 22 and progress.get(ANATOMY_FLOOR_BROKEN) == true
+
+
+func _update_anatomy_camera() -> void:
+    var camera: Camera2D = player.camera
+    var lower_floor := _is_on_abyss_lower_floor(player.position)
+    camera.limit_left = 0 if lower_floor else Layout.ANATOMY_X
+    camera.limit_bottom = Layout.CELLAR_BOTTOM if lower_floor else int(data["height"])
+    # Let the camera finish following the drop before holding the lower floor in frame.
+    var screen_top := camera.get_screen_center_position().y - get_viewport_rect().size.y * 0.5
+    if not lower_floor:
+        camera.limit_top = 0
+    elif screen_top >= Layout.CELLAR_TOP - 1 or player.position.x < Layout.ANATOMY_X:
+        camera.limit_top = Layout.CELLAR_TOP
+
+
+func _on_anatomy_floor_impact(collider: Object, speed: float) -> void:
+    var local_x: float = player.position.x - Layout.ANATOMY_SLAB.position.x
+    if _anatomy_floor.break_on_impact(collider, speed, local_x, player.body_half_width()):
+        progress[ANATOMY_FLOOR_BROKEN] = true
+        player.velocity.y = speed * 0.72
+        _scenery.show_anatomy_cellar_light()
+
+
+func _update_route_prompt() -> void:
+    route_label.text = nearby_route.get("hint", "")
+    if not _route_unlocked(nearby_route):
+        route_label.text = "J  敲碎大窗玻璃" if _workshop.has_hammer else "回钟表台旁拾取修理锤"
+    if nearby_route.get("theatre_curtain", false) and progress.get("theatre_curtain_open") == true:
+        route_label.text = "W  合上戏幕"
+    route_label.reset_size()
+    route_label.visible = not nearby_route.is_empty()
+
+
+func _route_unlocked(route: Dictionary) -> bool:
+    return not route.get("requires_glass_broken", false) or progress.get("workshop_glass_broken") == true
+
+
+func _on_workshop_glass_broken() -> void:
+    _update_route_prompt()
+    hud.show_notice("玻璃已碎", "按 W 翻过窗框，进入诊所。")
 
 
 func _add_passage_barrier(x: int) -> void:
@@ -164,38 +280,32 @@ func _add_passage_barrier(x: int) -> void:
     $Terrain.add_child(barrier)
 
 
-func _add_theatre_stage() -> void:
-    var stage := StaticBody2D.new()
-    stage.name = "TheatreStage"
-    stage.collision_layer = Constants.GROUND
-    stage.collision_mask = 0
-    stage.position = Vector2(Layout.THEATRE_STAGE.get_center())
+func _add_one_way_platform(bounds: Rect2i, platform_name: String) -> void:
+    var platform := StaticBody2D.new()
+    platform.name = platform_name
+    platform.collision_layer = Constants.GROUND
+    platform.collision_mask = 0
+    platform.position = Vector2(bounds.get_center())
     var collision := CollisionShape2D.new()
     var surface := RectangleShape2D.new()
-    surface.size = Vector2(Layout.THEATRE_STAGE.size)
+    surface.size = Vector2(bounds.size)
     collision.shape = surface
-    # The stage supports actors above it while leaving the audience aisle open.
     collision.one_way_collision = true
-    stage.add_child(collision)
-    $Terrain.add_child(stage)
+    platform.add_child(collision)
+    $Terrain.add_child(platform, true)
 
 
 func _saved_position(raw: Variant) -> Vector2:
     var at := super._saved_position(raw)
+    if section == "abyss" and not _is_on_abyss_lower_floor(at):
+        if at.x < Layout.ANATOMY_X or at.y >= float(data["height"]):
+            return _checkpoint_position()
+    if _passage_barrier_x <= 0:
+        return at
     var clearance: float = Layout.PASSAGE_DOOR_THICKNESS * 0.5 + player.body_half_width() + 1.0
-    var barriers: Array[int] = []
-    if _passage_barrier_x > 0:
-        barriers.append(_passage_barrier_x)
-    if section == "mortal":
-        # A save from the former hall-side corridor resumes inside the completed room.
-        if at.x >= Layout.THEATRE_HALL_RIGHT_X and at.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X:
-            at.x = Layout.THEATRE_HALL_RIGHT_X - clearance
-        barriers.append(Layout.THEATRE_HALL_RIGHT_X)
-        barriers.append(Layout.THEATRE_BACKSTAGE_DIVIDER_X)
-    for barrier_x in barriers:
-        var distance := at.x - barrier_x
-        if absf(distance) < clearance:
-            at.x = barrier_x + (1.0 if distance >= 0.0 else -1.0) * clearance
+    var distance := at.x - _passage_barrier_x
+    if absf(distance) < clearance:
+        at.x = _passage_barrier_x + (1.0 if distance >= 0.0 else -1.0) * clearance
     return at
 
 
@@ -207,11 +317,6 @@ func _update_passage_camera() -> void:
     var right: int = bounds[2]
     if before_door:
         right = Layout.THEATRE_EXTERIOR_CAMERA_RIGHT if section == "mortal" else _passage_barrier_x
-    elif section == "mortal":
-        if player.position.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X:
-            right = Layout.THEATRE_HALL_RIGHT_X
-        else:
-            left = Layout.THEATRE_BACKSTAGE_DIVIDER_X
     if camera.limit_left == left and camera.limit_right == right:
         return
     camera.limit_left = left
@@ -251,7 +356,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _travel(route: Dictionary) -> void:
-    if finished or transferring or player.health <= 0:
+    if finished or transferring or player.health <= 0 or not _route_unlocked(route):
+        return
+    if _workshop and _workshop.is_striking:
+        return
+    if route.get("theatre_curtain", false):
+        if _at_theatre_curtain():
+            var curtain_open: bool = progress.get("theatre_curtain_open") != true
+            progress["theatre_curtain_open"] = curtain_open
+            _scenery.set_theatre_curtain_open(curtain_open)
+            _update_route_prompt()
         return
     if route["target"].is_empty():
         $PauseMenu.ending_heading = data["ending"]
@@ -269,9 +383,15 @@ func _travel(route: Dictionary) -> void:
         state.erase("checkpoint")
         state["room_arrival"] = true
     var threshold := Vector2(route["x"], route["floor"] - minf(34.0, route["prompt_height"] * 0.5))
+    var through_window: bool = route.get("requires_glass_broken", false)
+    if through_window:
+        threshold = Layout.WORKSHOP_WINDOW - Vector2(0, 22)
     var cover := _room_cover(0.0, route["target"], threshold)
     player.set_physics_process(false)
     var fade := create_tween()
+    if through_window:
+        var sill := Layout.WORKSHOP_WINDOW - Vector2(0, player.body_half_height())
+        fade.tween_property(player, "position", sill, 0.32).set_trans(Tween.TRANS_SINE)
     fade.tween_property(cover.material, "shader_parameter/progress", 1.0, 0.32).set_trans(Tween.TRANS_SINE)
     await fade.finished
     player.set_physics_process(true)
@@ -284,8 +404,13 @@ func _travel(route: Dictionary) -> void:
         player.global_position = arrival - Vector2(0.0, player.body_half_height())
         player.velocity = Vector2.ZERO
         player.facing = signf(arrival.x - route["x"])
-        _update_passage_camera()
-        if section == "mortal":
+        if _anatomy_floor:
+            _update_anatomy_camera()
+            player.camera.reset_smoothing()
+            player.camera.force_update_scroll()
+        else:
+            _update_passage_camera()
+        if section in ["mortal", "abyss"]:
             cover.material.set_shader_parameter("threshold", _room_cover_focus(player.global_position))
         await _reveal_room(cover).finished
         transferring = false
@@ -305,7 +430,7 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
     var viewport_size := get_viewport_rect().size
     var shade := Color("#121824")
     match destination:
-        "S1", "S4", "mortal", Layout.THEATRE_BACKSTAGE:
+        "S1", "S4", "mortal", Layout.THEATRE_BACKSTAGE, Layout.WORKSHOP, Layout.CLINIC:
             shade = Color("#142023")
         "S2":
             shade = Color("#111d23")
@@ -364,14 +489,17 @@ func save_slot() -> String:
 
 
 func current_room() -> String:
+    if section == "abyss" and player.position.x >= Layout.ANATOMY_X:
+        return Layout.ANATOMY_CELLAR if _is_on_abyss_lower_floor(player.position) else "12"
+    if section == Layout.WORKSHOP:
+        return "07"
+    if section == Layout.CLINIC:
+        return "08"
     if section in Layout.CHAPTER:
-        var index := clampi(floori(player.position.x / Layout.ROOM_STRIDE), 0, 3)
+        var index := clampi(floori(player.position.x / Layout.ROOM_STRIDE), 0, data["art"].size() - 1)
         var local_x: float = player.position.x - index * Layout.ROOM_STRIDE
         if local_x >= Layout.ROOM_WIDTH and index < data["passages"].size():
-            var passage: String = data["passages"][index]["id"]
-            if passage == Layout.THEATRE_BACKSTAGE:
-                return "06" if player.position.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X else "07"
-            return passage
+            return data["passages"][index]["id"]
         return data["art"][index]
     return section
 

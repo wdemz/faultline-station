@@ -3,7 +3,6 @@ extends Node2D
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const LEDGE_FACES := "res://assets/descent/details/ledge_faces.png"
-const BROKEN_CROSSING := preload("res://assets/descent/passages/02_03_crossing.png")
 const BRACKETS := {
     "heaven": [Color("#354653"), Color("#839597"), Color("#b7b7a2")],
     "mortal": [Color("#302019"), Color("#75452a"), Color("#b77945")],
@@ -19,6 +18,7 @@ var _stairs: Array[Rect2] = []
 var _balcony := Rect2()
 var _realm: String
 var _ledge_faces: Texture2D
+var _passage_floor := Layout.FLOOR
 
 
 func build(data: Dictionary) -> void:
@@ -42,32 +42,27 @@ func build(data: Dictionary) -> void:
     _realm = data["realm"]
     _palette = BRACKETS[_realm]
     _ledge_faces = load(LEDGE_FACES)
+    if data["section"] == "abyss":
+        _passage_floor = Layout.CELLAR_FLOOR
     var floor_gap: Vector2 = data.get("floor_gap", Vector2.ZERO)
     if floor_gap != Vector2.ZERO:
         _gaps.append(floor_gap)
-    var painted_steps: Array[Rect2] = []
     for passage: Dictionary in data.get("passages", []):
         var gap: Vector2 = passage["gap"]
-        if passage["id"] == Layout.BROKEN_ARCADE:
-            var crossing := Sprite2D.new()
-            crossing.texture = BROKEN_CROSSING
-            crossing.centered = false
-            crossing.position = Vector2(gap.x, data["height"] - BROKEN_CROSSING.get_height())
-            add_child(crossing)
-            for step: Rect2i in passage["steps"]:
-                painted_steps.append(Rect2(step))
-            continue
         if gap != Vector2.ZERO:
             _gaps.append(gap)
         for step: Rect2i in passage["steps"]:
             _stepping_stones.append(Rect2(step))
     for tiles: Array in data.get("ground", []):
         var platform := _world_rect(tiles)
-        if platform.position.y < Layout.FLOOR and platform not in _stepping_stones and platform not in painted_steps:
+        var floor_y := _passage_floor if platform.position.x < Layout.ANATOMY_X else Layout.FLOOR
+        if platform.position.y >= 0 and platform.position.y < floor_y and platform not in _stepping_stones:
             _platforms.append(platform)
     if _realm == "abyss":
         for tiles: Array in data["walls"]:
             _walls.append(_world_rect(tiles))
+        for surface: Rect2i in Layout.ANATOMY_PLATFORMS:
+            _platforms.append(Rect2(surface))
     queue_redraw()
 
 
@@ -86,8 +81,8 @@ func _draw() -> void:
     for wall in _walls:
         _draw_ironwork(wall)
     for gap in _gaps:
-        _draw_chasm_lip(Vector2(gap.x, Layout.FLOOR), -1)
-        _draw_chasm_lip(Vector2(gap.y, Layout.FLOOR), 1)
+        _draw_chasm_lip(Vector2(gap.x, _passage_floor), -1)
+        _draw_chasm_lip(Vector2(gap.y, _passage_floor), 1)
     for step in _stepping_stones:
         _draw_stepping_stone(step)
 
@@ -95,7 +90,7 @@ func _draw() -> void:
 func _draw_stepping_stone(step: Rect2) -> void:
     var left := step.position
     var right := left + Vector2(step.size.x, 0)
-    var base_y := Layout.FLOOR + 78.0
+    var base_y := _passage_floor + 78.0
     var dark: Color = _palette[0]
     var face: Color = _palette[1]
     var rim: Color = _palette[2]
