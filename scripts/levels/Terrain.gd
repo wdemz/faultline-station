@@ -17,7 +17,7 @@ func build(data: Dictionary) -> void:
         _add_side_bounds(data["side_bounds"])
     # These sections draw their solid surfaces directly in the scenery.
     $Ground.visible = data.get("section") not in [
-        "heaven", "mortal", "abyss", "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S3", "return", "S4",
+        "heaven", "mortal", "06_07", "abyss", "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S3", "return", "S4",
     ]
     $Walls.visible = data.get("section") != "S4"
 

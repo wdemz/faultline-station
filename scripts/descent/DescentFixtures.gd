@@ -3,6 +3,7 @@ extends Node2D
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const LEDGE_FACES := "res://assets/descent/details/ledge_faces.png"
+const BROKEN_CROSSING := preload("res://assets/descent/passages/02_03_crossing.png")
 const BRACKETS := {
     "heaven": [Color("#354653"), Color("#839597"), Color("#b7b7a2")],
     "mortal": [Color("#302019"), Color("#75452a"), Color("#b77945")],
@@ -44,14 +45,25 @@ func build(data: Dictionary) -> void:
     var floor_gap: Vector2 = data.get("floor_gap", Vector2.ZERO)
     if floor_gap != Vector2.ZERO:
         _gaps.append(floor_gap)
+    var painted_steps: Array[Rect2] = []
     for passage: Dictionary in data.get("passages", []):
-        if passage["gap"] != Vector2.ZERO:
-            _gaps.append(passage["gap"])
+        var gap: Vector2 = passage["gap"]
+        if passage["id"] == Layout.BROKEN_ARCADE:
+            var crossing := Sprite2D.new()
+            crossing.texture = BROKEN_CROSSING
+            crossing.centered = false
+            crossing.position = Vector2(gap.x, data["height"] - BROKEN_CROSSING.get_height())
+            add_child(crossing)
+            for step: Rect2i in passage["steps"]:
+                painted_steps.append(Rect2(step))
+            continue
+        if gap != Vector2.ZERO:
+            _gaps.append(gap)
         for step: Rect2i in passage["steps"]:
             _stepping_stones.append(Rect2(step))
     for tiles: Array in data.get("ground", []):
         var platform := _world_rect(tiles)
-        if platform.position.y < Layout.FLOOR and platform not in _stepping_stones:
+        if platform.position.y < Layout.FLOOR and platform not in _stepping_stones and platform not in painted_steps:
             _platforms.append(platform)
     if _realm == "abyss":
         for tiles: Array in data["walls"]:

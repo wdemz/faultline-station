@@ -4,10 +4,18 @@ const ART := "res://assets/descent/parallax/"
 const DETAILS := "res://assets/descent/details/"
 const CUTOUTS := "res://assets/descent/cutouts/"
 const PASSAGES := "res://assets/descent/passages/"
+const BROKEN_ARCADE := preload(PASSAGES + "02_03_broken_arcade.png")
+const THEATRE_EXTERIOR := preload(PASSAGES + "05_06_theatre_exterior.png")
+const THEATRE_HALL := preload(DETAILS + "theatre_hall.png")
+const WORKSHOP_VESTIBULE := preload(PASSAGES + "06_07_workshop_vestibule.png")
+const BACKSTAGE_INTERIOR := preload(PASSAGES + "06_07_backstage_interior.png")
 const GROUND := "res://assets/descent/ground/"
 const CHASM_FOREGROUND := preload("res://scripts/descent/ChasmForeground.gdshader")
+const BRIDGE := preload("res://scripts/descent/DescentBridge.gdshader")
 const LIGHT := preload("res://scripts/descent/DescentLight.gdshader")
 const BLEED := Vector2(192, 80)
+const BRIDGE_SKY_DRIFT := 0.65
+const BRIDGE_PROP_SHIFTS := Vector2(28, -48)
 const SHAFT_WALL_DRIFT := 0.18
 # Each row gives (y, left, right) in the original room painting, before the bleed.
 const INFIRMARY_COLUMNS := [
@@ -46,14 +54,6 @@ const INFIRMARY_COLUMN_SHADOWS := [
     Rect2(292, 249, 59, 11), Rect2(424, 249, 47, 10),
 ]
 const INFIRMARY_NEAR_PLINTH_SCALE := 0.54
-# The last arch of the adjoining gallery is painted into its own texture.
-const INFIRMARY_ENTRY_BAY := [
-    Vector3i(18, 400, 402), Vector3i(24, 391, 412), Vector3i(34, 382, 420),
-    Vector3i(48, 374, 427), Vector3i(63, 369, 432), Vector3i(80, 367, 435),
-    Vector3i(83, 370, 431), Vector3i(97, 367, 434), Vector3i(216, 367, 435),
-    Vector3i(222, 369, 433), Vector3i(244, 369, 433), Vector3i(252, 370, 432),
-    Vector3i(283, 370, 432),
-]
 const BALCONY_PIER_WIDTH := 164.0
 # The shafts of the columns sit inside their wider capitals at platform height.
 const BALCONY_PIER_INSET := 29.0
@@ -61,12 +61,11 @@ const BALCONY_PIER_INSET := 29.0
 const FOREGROUND_FEET := {
     "01": 309, "02": 314, "03": 312, "04": 304, "05": 305, "07": 311,
     "08": 302, "09": 313, "10": 307, "11": 312,
-    "B1": 290, "B2": 318, "E1": 316, "E2": 315, "S3": 313,
+    "B2": 318, "E1": 316, "E2": 315, "S3": 313,
 }
 const CHASM_RECESS := 18
 const SWORD_HORIZON := 268.0
-const TREASURY_WALL_WIDTH := 116
-const TREASURY_GATE_SCALE := 0.46
+const SIDE_GALLERY_LEFT_BLEED := 128
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Fixtures = preload("res://scripts/descent/DescentFixtures.gd")
@@ -75,12 +74,14 @@ const Atmosphere = preload("res://scripts/descent/DescentAtmosphere.gd")
 const ASH_COUNT := 62
 
 var camera: Camera2D
+var bridge_backdrop: Sprite2D
 var shaft_wall: Sprite2D
 var ash := PackedVector2Array()
 var ash_time := 0.0
 var floor_gap := Vector2.ZERO
 var chasm_foreground: ShaderMaterial
 var ambient_light: ShaderMaterial
+var theatre_exterior: Sprite2D
 
 
 func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = null) -> void:
@@ -102,11 +103,16 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     var room_width := float(data["width"] if artwork.size() == 1 else Layout.ROOM_WIDTH)
     var room_size := Vector2(room_width, data["height"])
     var bridge_closed: bool = data["section"] == "bridge_gate"
-    var infirmary_backdrop := _make_infirmary_backdrop() if "04" in artwork else null
-    var floor_light := _make_floor_light(floor_y, 20.0 if artwork[0] == "B1" else 38.0)
+    var floor_light := _make_floor_light(floor_y)
+    if data["section"] == Layout.THEATRE_BACKSTAGE:
+        _sprite(BACKSTAGE_INTERIOR, Vector2.ZERO, -8).material = floor_light
     for index in artwork.size():
         var art: String = artwork[index]
         var room_origin := Vector2(index * Layout.ROOM_STRIDE, 0)
+        if art == "06":
+            # Keep the closed interior intact, including its painted stage, apron and seating.
+            _sprite(THEATRE_HALL, room_origin, -8).material = null
+            continue
         var sample_origin := BLEED
         var back_path := ART + art + "/far.png"
         if art == "S3":
@@ -116,26 +122,28 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         elif art == "S4":
             # Keep the painted jambs in the same projection as the balcony and doorway.
             sample_origin.y -= 45.0
-        elif art == "06":
-            back_path = DETAILS + "theatre_floor.png"
         elif art == "08":
             back_path = DETAILS + "clinic_floor.png"
         elif art == "B1":
             # Align the illustrated bridge deck with the walkable surface.
             sample_origin.y -= 30.0
-        var left_blend := Layout.PASSAGE_BLEND if has_chapter_rooms and index > 0 else 0
+        var left_blend := Layout.PASSAGE_BLEND if has_chapter_rooms and index > 0 and art != "07" else 0
         var blend_right := has_chapter_rooms and index < artwork.size() - 1 and art != "03"
         var right_blend := Layout.PASSAGE_BLEND if blend_right else 0
         var origin := room_origin - Vector2(left_blend, 0)
         sample_origin.x -= left_blend
         var size := room_size + Vector2(left_blend + right_blend, 0)
         var backdrop: Texture2D = load(back_path)
+        var offsets: Dictionary = cutouts.get(art, {})
+        if art == "B1":
+            _add_bridge(backdrop, Rect2(sample_origin, size), offsets, bridge_closed)
+            continue
         if art == "04":
             _add_infirmary_architecture(room_origin, room_size, left_blend, backdrop, floor_light)
         else:
             var back := _sprite(backdrop, origin, -8)
             _set_sprite_region(back, Rect2(sample_origin, size))
-            if art.is_valid_int() or art in ["B1", "B2", "E1", "E2"]:
+            if art.is_valid_int() or art in ["B2", "E1", "E2"]:
                 back.material = floor_light
                 _replace_ground(back, art)
             elif art == "E3":
@@ -146,7 +154,6 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             elif art == "S4":
                 var well: Texture2D = load(GROUND + "S4_well.png")
                 _sprite(well, origin + Vector2(0, room_size.y - well.get_height()), -8)
-        var offsets: Dictionary = cutouts.get(art, {})
         if offsets.has("middle"):
             var prop := Config.point(offsets["middle"])
             if art == "S4":
@@ -166,8 +173,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                 _add_cutout(texture, room_origin + prop + Vector2(467, 0), 2,
                     Rect2(446, 0, texture.get_width() - 446, texture.get_height()))
             else:
-                var region := _open_side_region(room_width, texture, prop) if bridge_closed else Rect2()
-                _add_cutout(texture, room_origin + prop, -6, region)
+                _sprite(texture, room_origin + prop, -6)
         if offsets.has("near") and art != "E3":
             var texture: Texture2D = load(CUTOUTS + art + "_near.png")
             var prop := Config.point(offsets["near"])
@@ -184,30 +190,45 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                     prop.y += 28.0
                 if art.is_valid_int():
                     prop.x = clampf(prop.x, -18.0, room_width - texture.get_width() + 18.0)
-                var region := _open_side_region(room_width, texture, prop) if bridge_closed else Rect2()
-                var front := _add_cutout(texture, room_origin + prop, -4 if art == "S3" else 1, region)
+                var front := _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
                 if chasm_foreground:
                     front.material = chasm_foreground
     for passage: Dictionary in data.get("passages", []):
-        if passage["id"] == "03_04":
-            # The side gallery includes the door surround and a continuous painted floor.
-            var gallery: Texture2D = load(PASSAGES + "03_04_sacred.png")
-            var gallery_origin := Vector2(passage["x"], 0)
-            _sprite(gallery, gallery_origin, -7).material = floor_light
-            _cover_infirmary_bay(gallery_origin, INFIRMARY_ENTRY_BAY, infirmary_backdrop)
+        var id: String = passage["id"]
+        if id == "01_02":
+            # The repaint includes the aisle and matches the lighting baked into both joins.
+            var cloister: Texture2D = load(PASSAGES + "01_02_cloister.png")
+            _sprite(cloister, Vector2(passage["x"], 0), -7).material = null
             continue
-        var texture: Texture2D = load(PASSAGES + passage["id"] + ".png")
+        if id == "03_04":
+            # The two recessed doors are painted into the gallery at the route centers.
+            var gallery: Texture2D = load(PASSAGES + "03_04_side_gallery_repaint.png")
+            var gallery_origin := Vector2(passage["x"] - SIDE_GALLERY_LEFT_BLEED, 0)
+            _sprite(gallery, gallery_origin, -7).material = floor_light
+            continue
+        if id == "05_06":
+            _add_theatre_entrance(floor_light)
+            continue
+        if id == Layout.THEATRE_BACKSTAGE:
+            _sprite(WORKSHOP_VESTIBULE, Vector2(Layout.THEATRE_BACKSTAGE_DIVIDER_X, 0), -8).material = floor_light
+            continue
+        var texture: Texture2D
+        match id:
+            Layout.BROKEN_ARCADE:
+                texture = BROKEN_ARCADE
+            _:
+                texture = load(PASSAGES + id + ".png")
         var inset := (texture.get_width() - Layout.PASSAGE_WIDTH) / 2.0
         var passage_art := _sprite(texture, Vector2(passage["x"] - inset, 0), -7)
         _set_sprite_region(passage_art, Rect2(Vector2.ZERO, texture.get_size()))
         passage_art.material = floor_light
-        _replace_ground(passage_art, passage["id"])
+        # The broken arcade already carries its floor through the room joins.
+        if id != Layout.BROKEN_ARCADE:
+            _replace_ground(passage_art, id)
         var gap: Vector2 = passage["gap"]
-        if gap != Vector2.ZERO:
+        if gap != Vector2.ZERO and id != Layout.BROKEN_ARCADE:
             _add_chasm(realm, gap)
     _add_route_scenery(data)
-    if data["section"] == "heaven":
-        _add_treasury_door()
     if chasm_foreground:
         _add_chasm(realm, floor_gap)
     if has_chapter_rooms or data["section"] in ["02", "S3", "return", "S4"]:
@@ -237,8 +258,20 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         add_child(atmosphere)
         atmosphere.build(data, camera)
     camera.force_update_scroll()
+    _update_bridge_backdrop()
     _update_shaft_wall()
     _update_chasm_foreground()
+
+
+func _add_theatre_entrance(floor_light: ShaderMaterial) -> void:
+    # The facade covers the interior until the player enters from the street.
+    theatre_exterior = _sprite(THEATRE_EXTERIOR, Vector2(Layout.THEATRE_EXTERIOR_X, 0), 3)
+    theatre_exterior.material = floor_light
+
+
+func show_theatre_exterior(outside: bool) -> void:
+    if theatre_exterior:
+        theatre_exterior.visible = outside
 
 
 func _make_light(realm: String, section: String) -> ShaderMaterial:
@@ -270,11 +303,10 @@ func _make_light(realm: String, section: String) -> ShaderMaterial:
     return light
 
 
-func _make_floor_light(floor_y: float, front_depth: float) -> ShaderMaterial:
+func _make_floor_light(floor_y: float) -> ShaderMaterial:
     var light := ambient_light.duplicate() as ShaderMaterial
     light.set_shader_parameter("painted_floor", true)
     light.set_shader_parameter("floor_y", floor_y)
-    light.set_shader_parameter("floor_front_depth", front_depth)
     return light
 
 
@@ -308,30 +340,9 @@ func _add_threshold(route: Dictionary, texture: Texture2D, depth: int) -> void:
     _sprite(texture, foot - Vector2(texture.get_width() / 2.0, texture.get_height()), depth)
 
 
-func _add_treasury_door() -> void:
-    var masonry: Texture2D = preload(DETAILS + "stone_heaven.png")
-    var gate: Texture2D = preload(DETAILS + "sealed_gate.png")
-    var gate_size := (gate.get_size() * TREASURY_GATE_SCALE).round()
-    var wall_x := Layout.TREASURY_DOOR_X - TREASURY_WALL_WIDTH
-    var tint := Color("#697f77")
-    var wall := _sprite(masonry, Vector2(wall_x, 0), 2)
-    wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-    _set_sprite_region(wall, Rect2(16, 16, TREASURY_WALL_WIDTH, Layout.FLOOR))
-    wall.self_modulate = tint
-
-    var pier := _sprite(masonry, Vector2(wall_x, 0), 3)
-    pier.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-    _set_sprite_region(pier, Rect2(0, 0, 16, Layout.FLOOR))
-    pier.self_modulate = tint.lightened(0.32)
-
-    for side: int in [-1, 1]:
-        var foot := Vector2(Layout.TREASURY_DOOR_X + side * Layout.PASSAGE_DOOR_OFFSET, Layout.FLOOR)
-        var door := _sprite(gate, (foot - Vector2(gate_size.x * 0.5, gate_size.y)).round(), 3)
-        door.scale = gate_size / gate.get_size()
-        door.self_modulate = Color("#f2d8a8") if side < 0 else Color("#c7d9ec")
-
-
 func _process(delta: float) -> void:
+    if bridge_backdrop:
+        _update_bridge_backdrop()
     if shaft_wall:
         _update_shaft_wall()
     if chasm_foreground:
@@ -339,6 +350,46 @@ func _process(delta: float) -> void:
     if not ash.is_empty():
         ash_time += delta
         queue_redraw()
+
+
+func _add_bridge(painting: Texture2D, region: Rect2, offsets: Dictionary, closed: bool) -> void:
+    var deck: Texture2D = preload(GROUND + "B1.png")
+    var material := ShaderMaterial.new()
+    material.shader = BRIDGE
+    material.set_shader_parameter("deck", deck)
+    material.set_shader_parameter("deck_top", float(Layout.FLOOR))
+    material.set_shader_parameter("ground_strip_top", region.size.y - deck.get_height())
+    bridge_backdrop = _add_cutout(painting, Vector2.ZERO, -8, region)
+    bridge_backdrop.material = material
+
+    var rails: Texture2D = preload(CUTOUTS + "B1_middle.png")
+    var guardians: Texture2D = preload(CUTOUTS + "B1_near.png")
+    var rail_origin := Config.point(offsets["middle"])
+    var guardian_origin := Config.point(offsets["near"]) + Vector2(0, Layout.FLOOR - 290)
+    # Use tight crops so each guardian turns around the center of its own pedestal.
+    _add_bridge_props(rails, rail_origin, Vector2(214, 214), -6, false, closed)
+    _add_bridge_props(guardians, guardian_origin, Vector2(88, 94), 1, true, closed)
+
+
+func _add_bridge_props(texture: Texture2D, origin: Vector2, widths: Vector2,
+        depth: int, face_inward: bool, closed: bool) -> void:
+    var height := float(texture.get_height())
+    var left := _add_cutout(texture, origin + Vector2(BRIDGE_PROP_SHIFTS.x, 0), depth,
+        Rect2(0, 0, widths.x, height))
+    left.flip_h = face_inward
+    if not closed:
+        var right_edge := texture.get_width() - widths.y
+        var right := _add_cutout(texture, origin + Vector2(right_edge + BRIDGE_PROP_SHIFTS.y, 0), depth,
+            Rect2(right_edge, 0, widths.y, height))
+        right.flip_h = face_inward
+
+
+func _update_bridge_backdrop() -> void:
+    if not bridge_backdrop:
+        return
+    var travel := camera.get_screen_center_position().x - bridge_backdrop.region_rect.size.x * 0.5
+    var material := bridge_backdrop.material as ShaderMaterial
+    material.set_shader_parameter("sky_offset", -roundf(travel * BRIDGE_SKY_DRIFT))
 
 
 func _update_shaft_wall() -> void:
@@ -349,14 +400,9 @@ func _update_shaft_wall() -> void:
     shaft_wall.region_rect.position.y = clampf(roundf(BLEED.y - travel * SHAFT_WALL_DRIFT), 0, last_sample)
 
 
-func _make_infirmary_backdrop(fade_to_floor := true) -> GradientTexture2D:
+func _make_infirmary_passage_shadow() -> GradientTexture2D:
     var gradient := Gradient.new()
-    var floor_shadow := Color("#1c2939")
-    gradient.offsets = PackedFloat32Array([0.0, 0.92, 0.96, 1.0])
-    gradient.colors = PackedColorArray([
-        Color("#111a28"), floor_shadow, Color(floor_shadow, 0.5 if fade_to_floor else 1.0),
-        Color(floor_shadow, 0.0 if fade_to_floor else 1.0),
-    ])
+    gradient.colors = PackedColorArray([Color("#111a28"), Color("#1c2939")])
     var backdrop := GradientTexture2D.new()
     backdrop.width = 1
     backdrop.height = Layout.FLOOR
@@ -367,14 +413,20 @@ func _make_infirmary_backdrop(fade_to_floor := true) -> GradientTexture2D:
 
 func _add_infirmary_architecture(origin: Vector2, size: Vector2, left_blend: float,
         painting: Texture2D, floor_light: ShaderMaterial) -> void:
-    # The passage already fades across the left margin. Continue the tiles under that fade.
     var overlap := Vector2(left_blend, 0)
-    var backdrop := _sprite(_make_infirmary_backdrop(false), origin - overlap, -8)
-    backdrop.material = null
-    backdrop.scale = (size + overlap) / backdrop.texture.get_size()
+    if left_blend > 0.0:
+        var passage_shadow := _sprite(_make_infirmary_passage_shadow(), origin - overlap, -8)
+        passage_shadow.material = null
+        passage_shadow.scale = Vector2(left_blend, size.y) / passage_shadow.texture.get_size()
 
+    # Keep the painted wall and skirting behind the separately grounded columns.
+    var wall := _sprite(painting, origin, -8)
+    _set_sprite_region(wall, Rect2(BLEED, size))
+    wall.modulate = Color(0.66, 0.74, 0.82)
+
+    # Continue the tiles under the passage's fade across the left margin.
     var tiles: Texture2D = load(GROUND + "04.png")
-    var floor_art := _sprite(tiles, origin + Vector2(-left_blend, size.y - tiles.get_height()), -8)
+    var floor_art := _sprite(tiles, origin - overlap + Vector2(0, size.y - tiles.get_height()), -8)
     floor_art.material = floor_light
     _set_sprite_region(floor_art, Rect2(BLEED.x - left_blend, 0, size.x + left_blend, tiles.get_height()))
 
@@ -423,27 +475,6 @@ func _add_infirmary_contact_edge(origin: Vector2, sole: PackedVector2Array) -> v
     contact.polygon = points
     contact.vertex_colors = colors
     add_child(contact)
-
-
-func _cover_infirmary_bay(origin: Vector2, rows: Array, backdrop: GradientTexture2D) -> void:
-    var points := PackedVector2Array()
-    for row: Vector3i in rows:
-        points.append(Vector2(row.y, row.x))
-    for i in range(rows.size() - 1, -1, -1):
-        var row: Vector3i = rows[i]
-        points.append(Vector2(row.z, row.x))
-    # Blend out over the rear floor while holding the pillar silhouettes in world space.
-    var texture_offset := backdrop.height - float(rows.back().x)
-    var uv := PackedVector2Array()
-    for point: Vector2 in points:
-        uv.append(Vector2(0.5, point.y + texture_offset))
-    var opening := Polygon2D.new()
-    opening.position = origin
-    opening.z_index = -7
-    opening.polygon = points
-    opening.texture = backdrop
-    opening.uv = uv
-    add_child(opening)
 
 
 func _replace_ground(back: Sprite2D, id: String) -> void:
@@ -506,11 +537,6 @@ func _add_contact_shadow(texture: Texture2D, origin: Vector2, footprint: Rect2,
     shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
     shadow.scale = footprint.size / texture.get_size()
     shadow.self_modulate.a = opacity
-
-
-func _open_side_region(room_width: float, texture: Texture2D, origin: Vector2) -> Rect2:
-    # The two sets of bridge props are separated by a transparent span at the center.
-    return Rect2(0, 0, room_width * 0.5 - origin.x, texture.get_height())
 
 
 func _add_balcony_piers(data: Dictionary, texture: Texture2D) -> void:

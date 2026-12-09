@@ -11,9 +11,27 @@ const ROOM_WIDTH := 640
 const PASSAGE_WIDTH := 448
 const ROOM_STRIDE := ROOM_WIDTH + PASSAGE_WIDTH
 const TREASURY_DOOR_X := 2 * ROOM_STRIDE + ROOM_WIDTH
+const THEATRE_THRESHOLD_X := ROOM_STRIDE
+const THEATRE_HALL_RIGHT_X := THEATRE_THRESHOLD_X + ROOM_WIDTH
+const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
+const THEATRE_EXTERIOR_CAMERA_RIGHT := THEATRE_EXTERIOR_X + 720
+const THEATRE_ENTRY_X := THEATRE_EXTERIOR_X + 514
+const THEATRE_RETURN_X := THEATRE_THRESHOLD_X + 52
+const THEATRE_STAGE := Rect2i(THEATRE_THRESHOLD_X + 80, 246, 446, 8)
+const THEATRE_STAGE_ARRIVAL := Vector2i(THEATRE_THRESHOLD_X + 212, THEATRE_STAGE.position.y)
+const THEATRE_STAGE_CURTAIN_X := THEATRE_THRESHOLD_X + 458
+const THEATRE_BACKSTAGE := "06_07"
+const THEATRE_BACKSTAGE_DIVIDER_X := THEATRE_HALL_RIGHT_X + PASSAGE_WIDTH / 2
+const THEATRE_WORKSHOP_DOOR_X := THEATRE_BACKSTAGE_DIVIDER_X + 66
+const BACKSTAGE_WIDTH := 1152
+const BACKSTAGE_LEFT_X := 76
+const BACKSTAGE_RIGHT_X := BACKSTAGE_WIDTH - 72
+const CURTAIN_ARRIVAL_OFFSET := 56
+const CURTAIN_WALK_REACH := 14.0
 const PASSAGE_DOOR_OFFSET := 64
 const PASSAGE_DOOR_THICKNESS := 16
 const NAVE_GAP := Vector2(320, 512)
+const BROKEN_ARCADE := "02_03"
 const PASSAGE_BLEND := 72
 const WIDE_WIDTH := 840
 const SHAFT_ENTRY := Rect2(0, 96, 160, 16)
@@ -32,7 +50,7 @@ const NAMES := {
     "S3": "短梯", "S4": "半圈平台",
     "E1": "成神", "E2": "入魔", "E3": "逐神终焉",
     "01_02": "白石回廊", "02_03": "断拱廊", "03_04": "侧窗廊",
-    "05_06": "避雨门廊", "06_07": "货运后廊", "07_08": "检修断桥",
+    "05_06": "避雨门廊", "06_07": "剧院后台", "07_08": "检修断桥",
     "09_10": "铁栅廊", "10_11": "裂石栈道", "11_12": "地窖前廊",
 }
 const REALMS := {
@@ -50,12 +68,12 @@ const CHAPTER := {
     "abyss": ["09", "10", "11", "12"],
 }
 const BROKEN_PASSAGES := {
-    "02_03": {"gap": Vector2(96, 352), "steps": [Rect2i(144, 272, 64, 16), Rect2i(240, 256, 64, 16)]},
+    BROKEN_ARCADE: {"gap": Vector2(96, 352), "steps": [Rect2i(144, 272, 64, 16), Rect2i(240, 256, 64, 16)]},
     "07_08": {"gap": Vector2(64, 384), "steps": [Rect2i(128, 272, 64, 16), Rect2i(240, 256, 64, 16)]},
     "10_11": {"gap": Vector2(96, 368), "steps": [Rect2i(144, 256, 64, 16), Rect2i(256, 272, 64, 16)]},
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
-const ROOMS := ["B1", "S3", "heaven", "S1", "S4", "mortal", "S2", "abyss",
+const ROOMS := ["B1", "S3", "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
     "return", "bridge_gate"]
 
 
@@ -80,13 +98,14 @@ static func build(key: String, entry: String) -> Dictionary:
     var floor_gap := Vector2.ZERO
     var ending := ""
     var ending_message := ""
+    var passage_barrier_x := 0
     match key:
         "B1":
             width = WIDE_WIDTH
             spawn.x = 420
             ground = [_rect(0, FLOOR, 848, 32)]
             routes = [_gate(796, FLOOR, "S3", "", "W  走上短梯", 44.0)]
-            signs = [_label(422, 222, "A / D 移动   空格跳跃   J 攻击"), _label(654, 214, "短梯  →")]
+            signs = [_label(422, 222, "A / D 移动   空格跳跃   J 攻击"), _label(600, 214, "短梯  →")]
         "bridge_gate":
             width = WIDE_WIDTH
             art = ["B1"]
@@ -117,11 +136,23 @@ static func build(key: String, entry: String) -> Dictionary:
             signs = [_label(2290, 166, "←  从左侧下行"), _label(211, 234, "←  下行竖井")]
         "mortal":
             ground = [_rect(224, 224, 96, 16), _rect(608, 224, 96, 16),
-                _rect(992, 224, 112, 16), _rect(1424, 224, 128, 16)]
+                _rect(1424, 224, 128, 16)]
             checkpoints = [_checkpoint("雨巷", 140, FLOOR), _checkpoint("钟表台", 1610, FLOOR)]
             items = [_item("dash", 1512, 262)]
             enemies = [_enemy(410, 315, 548), _enemy(927, 815, 1000), _enemy(2285, 2214, 2400)]
             routes = [_gate(2074, FLOOR, "S2", "", "W  下行竖井", 58.0)]
+        THEATRE_BACKSTAGE:
+            width = BACKSTAGE_WIDTH
+            art = []
+            realm = "mortal"
+            material = realm
+            ground = [_rect(0, FLOOR, width, FOUNDATION_DEPTH)]
+            spawn.x = (BACKSTAGE_RIGHT_X - CURTAIN_ARRIVAL_OFFSET if entry == "right"
+                else BACKSTAGE_LEFT_X + CURTAIN_ARRIVAL_OFFSET)
+            routes = [
+                _curtain(BACKSTAGE_LEFT_X, -1, "mortal", "backstage_left", "W  返回剧院"),
+                _curtain(BACKSTAGE_RIGHT_X, 1, "mortal", "backstage_right", "W  前往工坊"),
+            ]
         "abyss":
             spawn.x = 2483
             ground = [_rect(1968, 224, 96, 16),
@@ -199,13 +230,31 @@ static func build(key: String, entry: String) -> Dictionary:
         if key == "abyss":
             signs.append(_label(int(chapter_x(1248)) + 80, 166, "按住 A + W 攀墙"))
     if key == "heaven":
-        routes.append(_passage_door(-1, "W  前往侧窗廊"))
-        routes.append(_passage_door(1, "W  返回赐器室"))
+        passage_barrier_x = TREASURY_DOOR_X
+        var left := TREASURY_DOOR_X - PASSAGE_DOOR_OFFSET
+        var right := TREASURY_DOOR_X + PASSAGE_DOOR_OFFSET
+        routes.append(_passage_door(left, Vector2i(right, FLOOR), key, "W  前往侧窗廊", 96.0))
+        routes.append(_passage_door(right, Vector2i(left, FLOOR), key, "W  返回赐器室", 96.0))
+    elif key == "mortal":
+        passage_barrier_x = THEATRE_THRESHOLD_X
+        routes.append(_passage_door(THEATRE_ENTRY_X, THEATRE_STAGE_ARRIVAL, key, "W  进入大剧院", 171.0))
+        routes.append(_passage_door(THEATRE_RETURN_X, Vector2i(THEATRE_ENTRY_X, FLOOR), key, "W  返回长街", 76.0))
+        var stage_route := _curtain(THEATRE_STAGE_CURTAIN_X, 1, THEATRE_BACKSTAGE, "left", "W  从幕侧进入后台")
+        stage_route["floor"] = THEATRE_STAGE.position.y
+        stage_route["reach"] = 28.0
+        routes.append(stage_route)
+        routes.append(_curtain(THEATRE_WORKSHOP_DOOR_X, -1, THEATRE_BACKSTAGE, "right", "W  进入后台"))
+        if entry == "backstage_left":
+            spawn = Vector2(THEATRE_STAGE_CURTAIN_X - CURTAIN_ARRIVAL_OFFSET,
+                THEATRE_STAGE.position.y - CHECKPOINT_HEIGHT)
+        elif entry == "backstage_right":
+            spawn.x = THEATRE_WORKSHOP_DOOR_X + CURTAIN_ARRIVAL_OFFSET
     return {
         "id": ID, "tilemap": SCENE, "section": key, "entry": entry, "realm": realm,
         "material": material, "art": art, "width": width, "height": height, "tile_size": TILE,
         "camera_bounds": [0, 0, width, height], "spawn": [spawn.x, spawn.y],
         "side_bounds": Vector2(0, width),
+        "passage_barrier_x": passage_barrier_x,
         "spiral": spiral,
         "fall_y": height + 18, "ground": ground, "walls": walls, "checkpoints": checkpoints,
         "floor_gap": floor_gap, "passages": passages,
@@ -232,7 +281,10 @@ static func _build_chapter_floors(row: Array, floor_gap: Vector2, ground: Array,
         var id := "%s_%s" % [row[index], row[index + 1]]
         var passage := {"id": id, "x": end, "gap": Vector2.ZERO, "steps": []}
         var breach: Dictionary = BROKEN_PASSAGES.get(id, {})
-        if breach.is_empty():
+        if id == THEATRE_BACKSTAGE:
+            # The workshop has its own vestibule. The hall reaches it through the backstage scene.
+            ground.append(_rect(THEATRE_BACKSTAGE_DIVIDER_X, FLOOR, PASSAGE_WIDTH / 2, FOUNDATION_DEPTH))
+        elif breach.is_empty():
             ground.append(_rect(end, FLOOR, PASSAGE_WIDTH, FOUNDATION_DEPTH))
         else:
             var gap: Vector2 = breach["gap"] + Vector2.ONE * end
@@ -262,9 +314,15 @@ static func _gate(x: int, floor_y: int, target: String, entry: String, hint: Str
         "prompt_height": prompt_height}
 
 
-static func _passage_door(side: int, hint: String) -> Dictionary:
-    var route := _gate(TREASURY_DOOR_X + side * PASSAGE_DOOR_OFFSET, FLOOR, "heaven", "", hint, 138.0)
-    route["arrival_x"] = TREASURY_DOOR_X - side * PASSAGE_DOOR_OFFSET
+static func _passage_door(x: int, arrival: Vector2i, section: String, hint: String, prompt_height: float) -> Dictionary:
+    var route := _gate(x, FLOOR, section, "", hint, prompt_height)
+    route["arrival"] = arrival
+    return route
+
+
+static func _curtain(x: int, direction: int, target: String, entry: String, hint: String) -> Dictionary:
+    var route := _gate(x, FLOOR, target, entry, hint, 68.0)
+    route["curtain_direction"] = direction
     return route
 
 

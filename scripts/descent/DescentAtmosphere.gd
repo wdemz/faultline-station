@@ -5,6 +5,10 @@ const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const DUST := Color("#fff2ca")
 const LANTERN := Color("#ffbf73")
 const EMBER := Color("#fc7a68")
+const RAIN_DARK := Color("#55a0b32e")
+const RAIN_LIGHT := Color("#7bb7c84d")
+const RAIN_DRIFT := 0.42
+const RAIN_MAX_SHIFT := 44.0
 
 class Mote:
     var origin: Vector2
@@ -54,6 +58,8 @@ func _draw() -> void:
     var visible_area := Rect2(focus - get_viewport_rect().size * 0.5, get_viewport_rect().size).grow(20.0)
     if _people and visible_area.position.x < Layout.ROOM_WIDTH + Layout.PASSAGE_WIDTH:
         _draw_people()
+        if visible_area.position.x < Layout.ROOM_WIDTH:
+            _draw_rain(focus.x)
     for mote in _motes:
         var at := Vector2(fposmod(mote.origin.x + _time * mote.speed.x + focus.x * 0.13, _width),
             fposmod(mote.origin.y + _time * mote.speed.y, _height))
@@ -95,6 +101,22 @@ func _draw_people() -> void:
     if _section == "mortal":
         _draw_figure(Vector2(Layout.ROOM_WIDTH + 321, 258), Color("#453131"), 1, 24, false)
         _draw_figure(Vector2(Layout.ROOM_WIDTH + 337, 255), Color("#34403e"), -1, 21, false)
+
+
+func _draw_rain(camera_x: float) -> void:
+    var travel := camera_x - Layout.ROOM_WIDTH * 0.5
+    var rain_shift := roundf(clampf(travel * RAIN_DRIFT, -RAIN_MAX_SHIFT, RAIN_MAX_SHIFT))
+    for index in 58:
+        var distant := index % 2 == 0
+        var length := 4 + index % 4 if distant else 8 + index % 6
+        var speed := 82.0 + index % 27 if distant else 135.0 + index % 45
+        var y := fposmod(index * 83.0 + _time * speed, 273.0) - length
+        var shift := rain_shift * (0.82 if distant else 0.24)
+        var x := fposmod(index * 107.0 + shift - y * 0.11, Layout.ROOM_WIDTH)
+        var color := RAIN_DARK if distant else RAIN_LIGHT
+        color.a *= smoothstep(0.0, 46.0, minf(x, Layout.ROOM_WIDTH - x))
+        color.a *= 1.0 - smoothstep(216.0 if distant else 238.0, 260.0, y)
+        draw_line(Vector2(x, y).round(), Vector2(x - length * 0.11, y + length).round(), color)
 
 
 func _draw_figure(foot: Vector2, coat: Color, facing: int, height: int, walking := true) -> void:

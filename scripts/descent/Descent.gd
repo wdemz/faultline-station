@@ -31,6 +31,8 @@ var nearby_route: Dictionary = {}
 var _displayed_room := ""
 var profession_id := ""
 var _professions: Dictionary = {}
+var _passage_barrier_x := 0
+var _scenery: Scenery
 
 
 func _level_data() -> Dictionary:
@@ -44,6 +46,7 @@ func _level_data() -> Dictionary:
         progress.erase("position")
         progress.erase("checkpoint")
     var layout := Layout.build(section, entry)
+    _passage_barrier_x = layout["passage_barrier_x"]
     if section in Layout.CHAPTER and progress.get("chapter_layout", 0) == 0:
         _restore_old_chapter_position(layout)
     var catalog := Config.read(PROFESSIONS_CONFIG)
@@ -78,14 +81,19 @@ func _ready() -> void:
     player.camera.position_smoothing_enabled = true
     player.camera.position_smoothing_speed = 10.0
     player.camera.reset_smoothing()
-    if section == "heaven":
-        _add_passage_barrier()
-        _update_passage_camera()
+    if _passage_barrier_x > 0:
+        _add_passage_barrier(_passage_barrier_x)
+    if section == "mortal":
+        _add_theatre_stage()
+        _add_passage_barrier(Layout.THEATRE_HALL_RIGHT_X)
+        _add_passage_barrier(Layout.THEATRE_BACKSTAGE_DIVIDER_X)
     if data["spiral"]:
         player.floor_snap_length = 5.0
-    var scenery := Scenery.new()
-    add_child(scenery)
-    scenery.build(data, player.camera, player)
+    _scenery = Scenery.new()
+    add_child(_scenery)
+    _scenery.build(data, player.camera, player)
+    if _passage_barrier_x > 0:
+        _update_passage_camera()
     for shape in player.visual.get_children():
         shape.hide()
     var sprite := Pilgrim.new()
@@ -97,13 +105,15 @@ func _ready() -> void:
     player.slash.color = Color("#f8ddad99")
     _style_interface()
     if progress.erase("room_arrival"):
-        if section in ["heaven", "abyss"]:
+        if (section in ["heaven", "abyss"]
+                or (section == Layout.THEATRE_BACKSTAGE and entry == "right")
+                or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
         _reveal_room(_room_cover(1.0, section, player.global_position))
 
 
 func _process(_delta: float) -> void:
-    if section == "heaven":
+    if _passage_barrier_x > 0:
         _update_passage_camera()
     var room := current_room()
     if room != _displayed_room:
@@ -114,8 +124,11 @@ func _process(_delta: float) -> void:
     for route: Dictionary in data["routes"]:
         if route["hint"].is_empty():
             continue
+        if route.has("arrival") and (route["x"] < _passage_barrier_x) != (player.position.x < _passage_barrier_x):
+            continue
         var to_gate: float = player.position.distance_squared_to(Vector2(route["x"], route["floor"] - Layout.CHECKPOINT_HEIGHT))
-        if to_gate < distance_squared:
+        var route_reach: float = route.get("reach", Layout.GATE_REACH)
+        if to_gate < minf(distance_squared, route_reach * route_reach):
             distance_squared = to_gate
             closest = route
     if closest != nearby_route:
@@ -126,19 +139,23 @@ func _process(_delta: float) -> void:
     if route_label.visible:
         _move_prompt(route_label, Vector2(nearby_route["x"],
             nearby_route["floor"] - nearby_route["prompt_height"] - 3.0))
+        var direction: int = nearby_route.get("curtain_direction", 0)
+        if (player.velocity.x * direction > 0 and player.is_on_floor()
+                and absf(player.position.x - nearby_route["x"]) <= Layout.CURTAIN_WALK_REACH):
+            _travel(nearby_route)
     if gap_label:
         gap_label.visible = absf(player.position.x - _gap_takeoff.x) <= 155.0
         if gap_label.visible:
             _move_prompt(gap_label, _gap_takeoff + Vector2(65.0, -57.0))
 
 
-func _add_passage_barrier() -> void:
+func _add_passage_barrier(x: int) -> void:
     var height: float = data["height"] + Layout.FLOOR
     var barrier := StaticBody2D.new()
-    barrier.name = "TreasuryDoorBarrier"
+    barrier.name = "PassageDoorBarrier"
     barrier.collision_layer = Constants.GROUND
     barrier.collision_mask = 0
-    barrier.position = Vector2(Layout.TREASURY_DOOR_X, Layout.FLOOR - height * 0.5)
+    barrier.position = Vector2(x, Layout.FLOOR - height * 0.5)
     var collision := CollisionShape2D.new()
     var shape := RectangleShape2D.new()
     shape.size = Vector2(Layout.PASSAGE_DOOR_THICKNESS, height)
@@ -147,26 +164,59 @@ func _add_passage_barrier() -> void:
     $Terrain.add_child(barrier)
 
 
+func _add_theatre_stage() -> void:
+    var stage := StaticBody2D.new()
+    stage.name = "TheatreStage"
+    stage.collision_layer = Constants.GROUND
+    stage.collision_mask = 0
+    stage.position = Vector2(Layout.THEATRE_STAGE.get_center())
+    var collision := CollisionShape2D.new()
+    var surface := RectangleShape2D.new()
+    surface.size = Vector2(Layout.THEATRE_STAGE.size)
+    collision.shape = surface
+    # The stage supports actors above it while leaving the audience aisle open.
+    collision.one_way_collision = true
+    stage.add_child(collision)
+    $Terrain.add_child(stage)
+
+
 func _saved_position(raw: Variant) -> Vector2:
     var at := super._saved_position(raw)
-    if section == "heaven":
-        var distance := at.x - Layout.TREASURY_DOOR_X
-        var clearance: float = Layout.PASSAGE_DOOR_THICKNESS * 0.5 + player.body_half_width() + 1.0
+    var clearance: float = Layout.PASSAGE_DOOR_THICKNESS * 0.5 + player.body_half_width() + 1.0
+    var barriers: Array[int] = []
+    if _passage_barrier_x > 0:
+        barriers.append(_passage_barrier_x)
+    if section == "mortal":
+        # A save from the former hall-side corridor resumes inside the completed room.
+        if at.x >= Layout.THEATRE_HALL_RIGHT_X and at.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X:
+            at.x = Layout.THEATRE_HALL_RIGHT_X - clearance
+        barriers.append(Layout.THEATRE_HALL_RIGHT_X)
+        barriers.append(Layout.THEATRE_BACKSTAGE_DIVIDER_X)
+    for barrier_x in barriers:
+        var distance := at.x - barrier_x
         if absf(distance) < clearance:
-            at.x = Layout.TREASURY_DOOR_X + (1.0 if distance >= 0.0 else -1.0) * clearance
+            at.x = barrier_x + (1.0 if distance >= 0.0 else -1.0) * clearance
     return at
 
 
 func _update_passage_camera() -> void:
     var camera: Camera2D = player.camera
     var bounds: Array = data["camera_bounds"]
-    var treasury_side: bool = player.position.x < Layout.TREASURY_DOOR_X
-    var left: int = bounds[0] if treasury_side else Layout.TREASURY_DOOR_X
-    var right: int = Layout.TREASURY_DOOR_X if treasury_side else bounds[2]
+    var before_door: bool = player.position.x < _passage_barrier_x
+    var left: int = bounds[0] if before_door else _passage_barrier_x
+    var right: int = bounds[2]
+    if before_door:
+        right = Layout.THEATRE_EXTERIOR_CAMERA_RIGHT if section == "mortal" else _passage_barrier_x
+    elif section == "mortal":
+        if player.position.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X:
+            right = Layout.THEATRE_HALL_RIGHT_X
+        else:
+            left = Layout.THEATRE_BACKSTAGE_DIVIDER_X
     if camera.limit_left == left and camera.limit_right == right:
         return
     camera.limit_left = left
     camera.limit_right = right
+    _scenery.show_theatre_exterior(before_door)
     camera.reset_smoothing()
     camera.force_update_scroll()
 
@@ -209,7 +259,7 @@ func _travel(route: Dictionary) -> void:
         _complete(player)
         return
     transferring = true
-    var passage_door := route.has("arrival_x")
+    var passage_door := route.has("arrival")
     var state: Dictionary
     if not passage_door:
         state = _snapshot()
@@ -230,10 +280,13 @@ func _travel(route: Dictionary) -> void:
         _reveal_room(cover)
         return
     if passage_door:
-        player.global_position = Vector2(route["arrival_x"], route["floor"] - player.body_half_height())
+        var arrival := Vector2(route["arrival"])
+        player.global_position = arrival - Vector2(0.0, player.body_half_height())
         player.velocity = Vector2.ZERO
-        player.facing = signf(route["arrival_x"] - route["x"])
+        player.facing = signf(arrival.x - route["x"])
         _update_passage_camera()
+        if section == "mortal":
+            cover.material.set_shader_parameter("threshold", _room_cover_focus(player.global_position))
         await _reveal_room(cover).finished
         transferring = false
         return
@@ -250,10 +303,9 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
     add_child(layer)
     var cover := ColorRect.new()
     var viewport_size := get_viewport_rect().size
-    var in_view := get_viewport().get_canvas_transform() * threshold / viewport_size
     var shade := Color("#121824")
     match destination:
-        "S1", "S4", "mortal":
+        "S1", "S4", "mortal", Layout.THEATRE_BACKSTAGE:
             shade = Color("#142023")
         "S2":
             shade = Color("#111d23")
@@ -261,7 +313,7 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
             shade = Color("#21131f")
     var material := ShaderMaterial.new()
     material.shader = DOOR_FADE
-    material.set_shader_parameter("threshold", in_view.clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94)))
+    material.set_shader_parameter("threshold", _room_cover_focus(threshold))
     material.set_shader_parameter("aspect", viewport_size.aspect())
     material.set_shader_parameter("shade", shade)
     material.set_shader_parameter("progress", progress_amount)
@@ -270,6 +322,11 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
     cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
     cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     return cover
+
+
+func _room_cover_focus(at: Vector2) -> Vector2:
+    var in_view := get_viewport().get_canvas_transform() * at / get_viewport_rect().size
+    return in_view.clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94))
 
 
 func _reveal_room(cover: ColorRect) -> Tween:
@@ -311,7 +368,10 @@ func current_room() -> String:
         var index := clampi(floori(player.position.x / Layout.ROOM_STRIDE), 0, 3)
         var local_x: float = player.position.x - index * Layout.ROOM_STRIDE
         if local_x >= Layout.ROOM_WIDTH and index < data["passages"].size():
-            return data["passages"][index]["id"]
+            var passage: String = data["passages"][index]["id"]
+            if passage == Layout.THEATRE_BACKSTAGE:
+                return "06" if player.position.x < Layout.THEATRE_BACKSTAGE_DIVIDER_X else "07"
+            return passage
         return data["art"][index]
     return section
 

@@ -79,7 +79,7 @@ func _show_room() -> void:
     camera.limit_bottom = int(room_size.y)
     camera.position = room_size * 0.5
     if key in Layout.CHAPTER:
-        camera.position.x = Layout.ROOM_WIDTH + Layout.PASSAGE_WIDTH * 0.5 if key == "mortal" else (
+        camera.position.x = Layout.ROOM_WIDTH * 0.5 if key == "mortal" else (
             Layout.ROOM_STRIDE * 3 - Layout.PASSAGE_WIDTH * 0.5)
     elif key == "S4":
         camera.position.y = room_size.y - get_viewport_rect().size.y * 0.5
