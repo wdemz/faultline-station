@@ -87,6 +87,14 @@ void fragment() {
 	vec2 p = floor(UV / TEXTURE_PIXEL_SIZE);
 	vec4 hall = texture(TEXTURE, UV);
 	COLOR = hall;
+	// Extend the apron floor over the painted stage riser, following the planks toward the back.
+	if (p.x >= 80.0 && p.x < 526.0 && p.y >= 245.0 && p.y < 277.0) {
+		float depth = 277.0 - p.y;
+		float plank_x = clamp(320.0 + (p.x - 320.0) * (1.0 + depth * 0.0025), 81.0, 524.0);
+		vec2 plank = vec2(floor(plank_x) + 0.5, 277.5 + min(8.0, floor(depth * 0.25)));
+		vec3 wood = texture(TEXTURE, plank * TEXTURE_PIXEL_SIZE).rgb;
+		COLOR.rgb = wood * mix(vec3(1.0), vec3(1.30, 1.12, 0.95), depth / 32.0);
+	}
 	if (open_amount > 0.0 && p.x >= CURTAIN_X.x && p.x < CURTAIN_X.y &&
 			p.y >= CURTAIN_Y.x && p.y < CURTAIN_Y.y && !fixed_trim(p, hall.rgb) && !chair_covers(p)) {
 		float edge = p.x < CENTRE ? CURTAIN_X.x : CURTAIN_X.y;

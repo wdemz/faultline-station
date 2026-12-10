@@ -5,6 +5,9 @@ const DETAILS := "res://assets/descent/details/"
 const CUTOUTS := "res://assets/descent/cutouts/"
 const PASSAGES := "res://assets/descent/passages/"
 const BROKEN_ARCADE := preload(PASSAGES + "02_03_broken_arcade_repaint.png")
+const IRON_GALLERY := preload(PASSAGES + "09_10_iron_gallery.png")
+const CELLAR_PASSAGE := preload(PASSAGES + "11_12_cellar_repaint.png")
+const CELLAR_PASSAGE_LEFT_BLEED := 48
 const THEATRE_EXTERIOR := preload(PASSAGES + "05_06_theatre_exterior.png")
 const THEATRE_RAIN_MASK := preload(PASSAGES + "05_06_theatre_rain_mask.svg")
 const THEATRE_HALL := preload(DETAILS + "theatre_hall.png")
@@ -12,11 +15,11 @@ const THEATRE_SPECTATORS := preload(DETAILS + "theatre_spectators.png")
 const THEATRE_STAGE_BACKDROP := preload(ART + "06/far.png")
 const THEATRE_CURTAIN := preload("res://scripts/descent/TheatreCurtain.gdshader")
 const ANATOMY_THEATRE_PROPS := preload("res://scenes/levels/AnatomyTheatreProps.tscn")
+const AnatomyTheatreProps = preload("res://scripts/descent/AnatomyTheatreProps.gd")
 const BACKSTAGE_INTERIOR := preload(PASSAGES + "06_07_backstage_interior.png")
 const GROUND := "res://assets/descent/ground/"
 const SIDE_GALLERY := preload(PASSAGES + "03_04_side_gallery_repaint.png")
 const INFIRMARY_GALLERY_FLOOR := preload(GROUND + "03_04_infirmary.png")
-const CHASM_FOREGROUND := preload("res://scripts/descent/ChasmForeground.gdshader")
 const BRIDGE := preload("res://scripts/descent/DescentBridge.gdshader")
 const LIGHT := preload("res://scripts/descent/DescentLight.gdshader")
 const BLEED := Vector2(192, 80)
@@ -69,7 +72,6 @@ const FOREGROUND_FEET := {
     "08": 302, "09": 313, "10": 307, "11": 312,
     "B2": 318, "E1": 316, "E2": 315, "S3": 313,
 }
-const CHASM_RECESS := 18
 const SWORD_HORIZON := 268.0
 const SIDE_GALLERY_LEFT_BLEED := 128
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
@@ -84,11 +86,10 @@ var bridge_backdrop: Sprite2D
 var shaft_wall: Sprite2D
 var ash := PackedVector2Array()
 var ash_time := 0.0
-var floor_gap := Vector2.ZERO
-var chasm_foreground: ShaderMaterial
 var ambient_light: ShaderMaterial
 var theatre_exterior: Sprite2D
 var theatre_curtain: ShaderMaterial
+var _anatomy_props: AnatomyTheatreProps
 var _rain_materials: Array[ShaderMaterial] = []
 var _rain_time := 0.0
 var _curtain_tween: Tween
@@ -98,16 +99,10 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     camera = active_camera
     var realm: String = data["realm"]
     ambient_light = _make_light(realm, data["section"])
-    floor_gap = data.get("floor_gap", Vector2.ZERO)
     var has_chapter_rooms: bool = data["section"] in Layout.CHAPTER
     var floor_y := float(Layout.FLOOR)
     if data["section"] == "S4":
         floor_y = data["ground"][0][1] * Layout.TILE
-    if floor_gap != Vector2.ZERO:
-        chasm_foreground = ShaderMaterial.new()
-        chasm_foreground.shader = CHASM_FOREGROUND
-        chasm_foreground.set_shader_parameter("floor_edges", floor_gap)
-        chasm_foreground.set_shader_parameter("floor_y", float(Layout.FLOOR))
     var cutouts := Config.read(CUTOUTS + "offsets.json")
     var artwork: Array = data["art"]
     var room_width := float(data["width"] if artwork.size() == 1 else Layout.ROOM_WIDTH)
@@ -178,12 +173,15 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             elif art == "S4":
                 var well: Texture2D = load(GROUND + "S4_well.png")
                 _sprite(well, origin + Vector2(0, room_size.y - well.get_height()), -8)
-        if offsets.has("middle"):
+        if offsets.has("middle") and art != "12":
             var prop := Config.point(offsets["middle"])
             if art == "S4":
                 prop.y += floor_y - 579.0
             elif art == "E3":
                 prop.y += floor_y - 298.0
+            elif art == "10":
+                # Both iron railing bases end at row 68, above the painted shadows.
+                prop.y = floor_y - 68.0
             var texture: Texture2D = (preload(DETAILS + "balcony_open_rail.png") if art == "S4"
                 else load(CUTOUTS + art + "_middle.png"))
             if art == "04":
@@ -213,19 +211,20 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                     prop.y += 8.0
                     var footprint := Rect2(-7, texture.get_height() - 11, texture.get_width() + 14, 22)
                     _add_contact_shadow(_make_contact_shadow(), room_origin + prop, footprint, 0.9, 0)
+                elif art == "10":
+                    # Let the pillar extend into the passage with clearance from the left railing.
+                    prop.x = Config.point(offsets["middle"]).x - texture.get_width() - 6.0
                 elif art.is_valid_int():
                     if art == "12":
                         # This post stands at the front of the left seating bank.
                         prop.y += 28.0
                     prop.x = clampf(prop.x, -18.0, room_width - texture.get_width() + 18.0)
-                var front := _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
-                if chasm_foreground:
-                    front.material = chasm_foreground
+                _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
         if art == "12":
             _add_anatomy_right_aisle(room_origin, floor_light)
-            var anatomy := ANATOMY_THEATRE_PROPS.instantiate() as Node2D
-            anatomy.position = room_origin
-            add_child(anatomy)
+            _anatomy_props = ANATOMY_THEATRE_PROPS.instantiate() as AnatomyTheatreProps
+            _anatomy_props.position = room_origin
+            add_child(_anatomy_props)
             if stacked_abyss:
                 _add_anatomy_cellar(room_origin, lower_floor_light)
     for passage: Dictionary in data.get("passages", []):
@@ -248,6 +247,18 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         if id == "05_06":
             _add_theatre_entrance(floor_light)
             continue
+        var passage_floor: int = passage["floor"]
+        if id == "09_10":
+            # Keep the dust and tile joints continuous across the wall painting and both room joins.
+            var bleed := (IRON_GALLERY.get_width() - Layout.PASSAGE_WIDTH) / 2.0
+            var origin := Vector2(passage["x"] - bleed, passage_floor - Layout.FLOOR)
+            _sprite(IRON_GALLERY, origin, -7).material = lower_floor_light
+            continue
+        if id == "11_12":
+            # The wall and paving share one painting with feathered edges over both rooms.
+            _sprite(CELLAR_PASSAGE, Vector2(passage["x"] - CELLAR_PASSAGE_LEFT_BLEED,
+                passage_floor - Layout.FLOOR), -7)
+            continue
         var texture: Texture2D
         match id:
             Layout.BROKEN_ARCADE:
@@ -255,20 +266,14 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             _:
                 texture = load(PASSAGES + id + ".png")
         var inset := (texture.get_width() - Layout.PASSAGE_WIDTH) / 2.0
-        var passage_floor: int = passage["floor"]
         var passage_art := _sprite(texture, Vector2(passage["x"] - inset, passage_floor - Layout.FLOOR), -7)
         _set_sprite_region(passage_art, Rect2(Vector2.ZERO, texture.get_size()))
         passage_art.material = lower_floor_light
         # The broken arcade already carries its floor through the room joins.
         if id != Layout.BROKEN_ARCADE:
             _replace_ground(passage_art, id)
-        var gap: Vector2 = passage["gap"]
-        if gap != Vector2.ZERO:
-            _add_chasm(realm, gap, passage_floor)
     _add_route_scenery(data)
-    if chasm_foreground:
-        _add_chasm(realm, floor_gap)
-    if has_chapter_rooms or data["section"] in ["02", "S3", "return", "S4"]:
+    if data["section"] in ["abyss", "S3", "return", "S4"]:
         var fixtures := Fixtures.new()
         fixtures.z_index = 1
         add_child(fixtures)
@@ -297,7 +302,6 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     camera.force_update_scroll()
     _update_bridge_backdrop()
     _update_shaft_wall()
-    _update_chasm_foreground()
 
 
 func _add_theatre_entrance(floor_light: ShaderMaterial) -> void:
@@ -454,7 +458,7 @@ func _add_anatomy_cellar(room_origin: Vector2, floor_light: ShaderMaterial) -> v
     _add_threshold({"x": Layout.CELLAR_STAIRS_X, "floor": Layout.CELLAR_FLOOR - 1},
         preload(DETAILS + "lower_shaft_exit.png"), -6)
 
-    # Daylight from the broken deck falls through the right-hand bay.
+    # Align the opening and the light beam with the breakable slab.
     var drop := float(Layout.ANATOMY_SLAB.position.x - Layout.ANATOMY_X)
     var opening_width := float(Layout.ANATOMY_SLAB.size.x)
     var right_lip := drop + opening_width
@@ -484,8 +488,9 @@ func _add_anatomy_cellar(room_origin: Vector2, floor_light: ShaderMaterial) -> v
     add_child(beam)
 
 
-func show_anatomy_cellar_light() -> void:
+func collapse_anatomy_stage(animate: bool) -> void:
     $AnatomyCellarBeam.show()
+    _anatomy_props.collapse(animate)
 
 
 func _process(delta: float) -> void:
@@ -497,8 +502,6 @@ func _process(delta: float) -> void:
         _update_bridge_backdrop()
     if shaft_wall:
         _update_shaft_wall()
-    if chasm_foreground:
-        _update_chasm_foreground()
     if not ash.is_empty():
         ash_time += delta
         queue_redraw()
@@ -714,37 +717,6 @@ func _set_sprite_region(sprite: Sprite2D, region: Rect2) -> void:
         sprite.region_enabled = true
         sprite.region_filter_clip_enabled = true
         sprite.region_rect = region
-
-
-func _update_chasm_foreground() -> void:
-    if not chasm_foreground:
-        return
-    var position_x := camera.global_position.x
-    var distance := minf(absf(position_x - floor_gap.x), absf(position_x - floor_gap.y))
-    var fade := lerpf(0.92, 0.36, smoothstep(60.0, 170.0, distance))
-    chasm_foreground.set_shader_parameter("fade_amount", fade)
-
-
-func _add_chasm(realm: String, gap: Vector2, floor_y := Layout.FLOOR) -> void:
-    var chasm: Texture2D = load(DETAILS + ("chasm_heaven.png" if realm == "heaven" else "chasm_mortal.png"))
-    var width := gap.y - gap.x
-    var height := float(chasm.get_height())
-    var opening := Polygon2D.new()
-    opening.texture = chasm
-    opening.material = ambient_light
-    opening.position = Vector2(gap.x, floor_y - CHASM_RECESS)
-    opening.z_index = -4
-    if realm == "abyss":
-        opening.self_modulate = Color("#a8759a")
-    opening.polygon = PackedVector2Array([
-        Vector2(CHASM_RECESS, 0), Vector2(width - CHASM_RECESS, 0), Vector2(width, CHASM_RECESS),
-        Vector2(width, height), Vector2(0, height), Vector2(0, CHASM_RECESS),
-    ])
-    var uv := PackedVector2Array()
-    for point in opening.polygon:
-        uv.append(Vector2(point.x / width * chasm.get_width(), point.y))
-    opening.uv = uv
-    add_child(opening)
 
 
 func _add_sword_ledge(texture: Texture2D, size: Vector2, data: Dictionary) -> void:

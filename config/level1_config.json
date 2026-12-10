@@ -102,52 +102,7 @@
       9
     ]
   ],
-  "enemies": [
-    {
-      "type": "BasicEnemy",
-      "position": [
-        369,
-        460
-      ],
-      "patrol": [
-        260,
-        495
-      ]
-    },
-    {
-      "type": "BasicEnemy",
-      "position": [
-        1050,
-        460
-      ],
-      "patrol": [
-        912,
-        1262
-      ]
-    },
-    {
-      "type": "BasicEnemy",
-      "position": [
-        1895,
-        460
-      ],
-      "patrol": [
-        1780,
-        2020
-      ]
-    },
-    {
-      "type": "BasicEnemy",
-      "position": [
-        2540,
-        204
-      ],
-      "patrol": [
-        2385,
-        2630
-      ]
-    }
-  ],
+  "enemies": [],
   "items": [
     {
       "id": "double_jump_unlock",

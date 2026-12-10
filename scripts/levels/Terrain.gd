@@ -12,7 +12,10 @@ func build(data: Dictionary) -> void:
         material = "heaven"
     if not material.is_empty() and (not data["ground"].is_empty() or not data["walls"].is_empty()):
         texture = load("res://assets/descent/details/stone_%s.png" % material)
-    _fill($Ground, data["ground"], size, Constants.GROUND, Color("#24394a"), Color("#4d7885"), texture)
+    if data.get("section") in ["S3", "return"]:
+        _add_short_stair(data["width"])
+    else:
+        _fill($Ground, data["ground"], size, Constants.GROUND, Color("#24394a"), Color("#4d7885"), texture)
     _fill($Walls, data["walls"], size, Constants.WALL, Color("#41304c"), Color("#ad669b"), texture)
     if data.has("side_bounds"):
         _add_side_bounds(data["side_bounds"])
@@ -37,7 +40,24 @@ func _add_side_bounds(bounds: Vector2) -> void:
         body.add_child(edge)
     add_child(body)
 
-## Fill each rectangle with solid tiles from the platform or wall course.
+## The visible stone treads share a continuous surface for movement in both directions.
+func _add_short_stair(width: int) -> void:
+    var start := Vector2(Layout.SHORT_STAIR_START)
+    var end := Vector2(Layout.SHORT_STAIR_END)
+    var base_y := start.y + 32.0
+    var body := StaticBody2D.new()
+    body.name = "ShortStair"
+    body.collision_layer = Constants.GROUND
+    body.collision_mask = 0
+    var surface := CollisionPolygon2D.new()
+    surface.polygon = PackedVector2Array([
+        Vector2(0, start.y), start, end, Vector2(width, end.y),
+        Vector2(width, base_y), Vector2(0, base_y),
+    ])
+    body.add_child(surface)
+    add_child(body)
+
+## Fill each rectangle with solid tiles from the ground or wall course.
 func _fill(layer: TileMapLayer, rects: Array, size: int, mask: int, base: Color, edge: Color, texture: Texture2D) -> void:
     layer.clear()
     if rects.is_empty():

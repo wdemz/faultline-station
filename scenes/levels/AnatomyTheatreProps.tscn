@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/skeleton.png" id="1"]
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/surgical_lamp.png" id="2"]
@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/left_moss_spectator.png" id="6"]
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/right_hooded_spectator.png" id="7"]
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/right_veiled_spectator.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/descent/cutouts/12_middle.png" id="9"]
+[ext_resource type="Script" path="res://scripts/descent/AnatomyTheatreProps.gd" id="10"]
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.5, 1)
@@ -35,6 +37,7 @@ fill_to = Vector2(1, 0.5)
 
 [node name="AnatomyTheatreProps" type="Node2D"]
 texture_filter = 1
+script = ExtResource("10")
 
 [node name="SpectatorShadow" type="Sprite2D" parent="."]
 modulate = Color(0.11, 0.055, 0.15, 0.58)
@@ -46,6 +49,13 @@ texture = SubResource("Texture_shadow")
 modulate = Color(0.11, 0.055, 0.15, 0.62)
 z_index = -5
 position = Vector2(239, 281)
+texture = SubResource("Texture_shadow")
+
+[node name="TableShadow" type="Sprite2D" parent="."]
+modulate = Color(0.11, 0.055, 0.15, 0.65)
+z_index = -7
+position = Vector2(331, 285)
+scale = Vector2(3.2, 0.64)
 texture = SubResource("Texture_shadow")
 
 [node name="FloorMist" type="Sprite2D" parent="."]
@@ -90,18 +100,6 @@ position = Vector2(187, 207)
 texture = ExtResource("4")
 centered = false
 
-[node name="InstrumentCart" type="Sprite2D" parent="."]
-z_index = -5
-position = Vector2(216, 230)
-texture = ExtResource("3")
-centered = false
-
-[node name="Skeleton" type="Sprite2D" parent="."]
-z_index = -5
-position = Vector2(273, 195)
-texture = ExtResource("1")
-centered = false
-
 [node name="SurgicalLightCone" type="Polygon2D" parent="."]
 z_index = -4
 polygon = PackedVector2Array(341, 162, 371, 162, 398, 220, 321, 220)
@@ -113,8 +111,69 @@ z_index = -4
 position = Vector2(360, 217)
 texture = SubResource("Texture_light")
 
-[node name="SurgicalLamp" type="Sprite2D" parent="."]
+[node name="FallingProps" type="Node2D" parent="."]
+
+[node name="AnatomyTable" type="Polygon2D" parent="FallingProps"]
+z_index = -6
+position = Vector2(331, 239)
+offset = Vector2(-83, -51)
+texture = ExtResource("9")
+polygon = PackedVector2Array(0, 0, 9, 0, 9, 22, 12, 26, 19, 27, 25, 25, 27, 21, 27, 0, 166, 0, 166, 93, 114, 93, 114, 97, 58, 97, 58, 93, 0, 93)
+uv = PackedVector2Array(0, 0, 9, 0, 9, 22, 12, 26, 19, 27, 25, 25, 27, 21, 27, 0, 166, 0, 166, 93, 114, 93, 114, 97, 58, 97, 58, 93, 0, 93)
+
+[node name="Flask" type="Polygon2D" parent="FallingProps"]
+z_index = -5
+position = Vector2(266, 202)
+offset = Vector2(-18, -14)
+texture = ExtResource("9")
+polygon = PackedVector2Array(9, 0, 27, 0, 27, 21, 25, 25, 19, 27, 12, 26, 9, 22)
+uv = PackedVector2Array(9, 0, 27, 0, 27, 21, 25, 25, 19, 27, 12, 26, 9, 22)
+
+[node name="InstrumentCart" type="Sprite2D" parent="FallingProps"]
+z_index = -5
+position = Vector2(239, 255.5)
+texture = ExtResource("3")
+
+[node name="Skeleton" type="Sprite2D" parent="FallingProps"]
+z_index = -5
+position = Vector2(339, 210)
+texture = ExtResource("1")
+
+[node name="SurgicalLamp" type="Sprite2D" parent="FallingProps"]
 z_index = -3
-position = Vector2(321, 82)
+position = Vector2(386, 122.5)
 texture = ExtResource("2")
-centered = false
+
+[node name="CellarShadows" type="Node2D" parent="."]
+modulate = Color(0.11, 0.055, 0.15, 0.72)
+z_index = -6
+
+[node name="AnatomyTable" type="Sprite2D" parent="CellarShadows"]
+visible = false
+position = Vector2(311, 2)
+scale = Vector2(1.65, 0.95)
+texture = SubResource("Texture_shadow")
+
+[node name="Flask" type="Sprite2D" parent="CellarShadows"]
+visible = false
+position = Vector2(254, 14)
+scale = Vector2(0.52, 0.48)
+texture = SubResource("Texture_shadow")
+
+[node name="InstrumentCart" type="Sprite2D" parent="CellarShadows"]
+visible = false
+position = Vector2(221, 3)
+scale = Vector2(1.22, 0.75)
+texture = SubResource("Texture_shadow")
+
+[node name="Skeleton" type="Sprite2D" parent="CellarShadows"]
+visible = false
+position = Vector2(393, 9)
+scale = Vector2(2.2, 0.65)
+texture = SubResource("Texture_shadow")
+
+[node name="SurgicalLamp" type="Sprite2D" parent="CellarShadows"]
+visible = false
+position = Vector2(531, 5)
+scale = Vector2(2.03, 0.76)
+texture = SubResource("Texture_shadow")

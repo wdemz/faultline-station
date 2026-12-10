@@ -18,8 +18,7 @@ const PASSAGE_WIDTH := 448
 const ROOM_STRIDE := ROOM_WIDTH + PASSAGE_WIDTH
 const ANATOMY_X := 3 * ROOM_STRIDE
 const ANATOMY_WIDTH := 832
-const ANATOMY_SLAB := Rect2i(ANATOMY_X + 608, FLOOR, 128, FOUNDATION_DEPTH)
-const ANATOMY_PLATFORMS := [Rect2i(ANATOMY_X + 464, 224, 96, 16), Rect2i(ANATOMY_X + 528, 160, 80, 16)]
+const ANATOMY_SLAB := Rect2i(ANATOMY_X + 256, FLOOR, 128, FOUNDATION_DEPTH)
 const ANATOMY_CELLAR := "anatomy_cellar"
 const CELLAR_TOP := 352
 const CELLAR_FLOOR := CELLAR_TOP + FLOOR
@@ -32,8 +31,7 @@ const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
 const THEATRE_EXTERIOR_CAMERA_RIGHT := THEATRE_EXTERIOR_X + 720
 const THEATRE_ENTRY_X := THEATRE_EXTERIOR_X + 514
 const THEATRE_RETURN_X := THEATRE_THRESHOLD_X + 52
-const THEATRE_STAGE := Rect2i(THEATRE_THRESHOLD_X + 80, 246, 446, 8)
-const THEATRE_STAGE_ARRIVAL := Vector2i(THEATRE_THRESHOLD_X + 212, THEATRE_STAGE.position.y)
+const THEATRE_STAGE_ARRIVAL := Vector2i(THEATRE_THRESHOLD_X + 212, FLOOR)
 const THEATRE_MAIN_CURTAIN_X := THEATRE_THRESHOLD_X + 273
 const THEATRE_STAGE_CURTAIN_X := THEATRE_THRESHOLD_X + 458
 const THEATRE_BACKSTAGE := "06_07"
@@ -53,6 +51,8 @@ const PASSAGE_DOOR_THICKNESS := 16
 const BROKEN_ARCADE := "02_03"
 const PASSAGE_BLEND := 72
 const WIDE_WIDTH := 840
+const SHORT_STAIR_START := Vector2i(160, FLOOR)
+const SHORT_STAIR_END := Vector2i(480, 128)
 const SHAFT_ENTRY := Rect2(0, 96, 160, 16)
 const SHAFT_ENTRY_X := 72
 const SHAFT_FLOOR := Rect2(0, 688, ROOM_WIDTH, 32)
@@ -87,9 +87,6 @@ const CHAPTER := {
     "mortal": ["05", "06"],
     "abyss": ["09", "10", "11", "12"],
 }
-const BROKEN_PASSAGES := {
-    "10_11": {"gap": Vector2(96, 368), "steps": [Rect2i(144, 256, 64, 16), Rect2i(256, 272, 64, 16)]},
-}
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
 const ROOMS := ["B1", "S3", "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
     WORKSHOP, CLINIC, "return", "bridge_gate"]
@@ -106,7 +103,6 @@ static func build(key: String, entry: String) -> Dictionary:
     var ground: Array = []
     var walls: Array = []
     var routes: Array = []
-    var enemies: Array = []
     var checkpoints: Array = []
     var items: Array = []
     var chests: Array = []
@@ -114,7 +110,6 @@ static func build(key: String, entry: String) -> Dictionary:
     var hidden: Array = []
     var spiral := false
     var passages: Array = []
-    var floor_gap := Vector2.ZERO
     var ending := ""
     var ending_message := ""
     var passage_barrier_x := 0
@@ -138,26 +133,19 @@ static func build(key: String, entry: String) -> Dictionary:
             width = ROOM_WIDTH
             realm = "mortal"
             material = "mortal"
-            ground = [_rect(0, FLOOR, 160, 32), _rect(480, 128, 160, 32)]
-            for step in range(10):
-                ground.append(_rect(160 + step * 32, 272 - step * 16, 32, 48))
-            routes = [_gate(567, 128, "heaven", "", "W  进入天界", 113.0)] if key == "S3" else [
-                _gate(567, 128, "bridge_gate", "", "W  返回化神桥", 113.0)]
-            signs = [_label(116, 233, "空格  跳上石阶")]
+            ground = [_rect(0, FLOOR, SHORT_STAIR_START.x, 32),
+                _rect(SHORT_STAIR_END.x, SHORT_STAIR_END.y, width - SHORT_STAIR_END.x, 32)]
+            routes = [_gate(567, SHORT_STAIR_END.y, "heaven", "", "W  进入天界", 113.0)] if key == "S3" else [
+                _gate(567, SHORT_STAIR_END.y, "bridge_gate", "", "W  返回化神桥", 113.0)]
         "heaven":
             spawn.x = 2472
-            ground = [_rect(1296, 224, 96, 16), _rect(1712, 224, 96, 16)]
             items = [_item("double_jump", 1655, 259)]
-            chests = [_chest(2109, 250)]
+            chests = [{"position": [2109, 250]}]
             checkpoints = [_checkpoint("白石医室", 2382, FLOOR), _checkpoint("玫瑰窗", 814, FLOOR)]
-            enemies = [_enemy(1850, 1720, 1889), _enemy(646, 555, 727), _enemy(363, 275, 459)]
             routes = [_gate(119, FLOOR, "S1", "", "W  下行竖井", 46.0)]
             signs = [_label(2290, 166, "←  从左侧下行"), _label(211, 234, "←  下行竖井")]
         "mortal":
-            ground = [_rect(224, 224, 96, 16), _rect(608, 224, 96, 16),
-                _rect(1424, 224, 128, 16)]
             checkpoints = [_checkpoint("雨巷", 140, FLOOR)]
-            enemies = [_enemy(410, 315, 548), _enemy(927, 815, 1000)]
         THEATRE_BACKSTAGE:
             width = BACKSTAGE_WIDTH
             art = []
@@ -187,20 +175,16 @@ static func build(key: String, entry: String) -> Dictionary:
             realm = "mortal"
             material = realm
             ground = [_rect(0, FLOOR, ROOM_WIDTH, FOUNDATION_DEPTH)]
-            enemies = [_enemy(365, 294, 480)]
             routes = [_gate(154, FLOOR, "S2", "", "W  下行竖井", 58.0),
                 _gate(40, FLOOR, WORKSHOP, "clinic", "W  返回钟表工坊")]
         "abyss":
             spawn.x = 2320
             width = ANATOMY_X + ANATOMY_WIDTH
-            ground = [_rect(1968, 224, 96, 16),
-                _rect(896, 224, 96, 16), _rect(432, 224, 112, 16), _rect(336, 176, 96, 16)]
             walls.append(_rect(1248, 128, 32, 160))
             checkpoints = [_checkpoint("冷光", 2367, FLOOR), _checkpoint("黑石祭坛", 1425, FLOOR)]
             items = [_item("wall_climb", 1975, 263)]
-            enemies = [_enemy(2220, 2140, 2280), _enemy(1664, 1540, 1725),
-                _enemy(890, 780, 1050), _enemy(240, 167, 328)]
-            hidden = [{"id": "green_seal", "position": [366, 155], "size": [48, 32], "title": "余烬印记"}]
+            hidden = [{"id": "green_seal", "position": [366, FLOOR - CHECKPOINT_HEIGHT],
+                "size": [48, 32], "title": "余烬印记"}]
             signs = [_label(176, 229, "←  回桥")]
             routes = [_gate(57, FLOOR, "return", "", "W  沿石阶回桥", 106.0)]
         "S1", "S2":
@@ -251,27 +235,19 @@ static func build(key: String, entry: String) -> Dictionary:
     if not row.is_empty():
         var chapter_floor := CELLAR_FLOOR if key == "abyss" else FLOOR
         spawn.x = chapter_x(spawn.x)
-        for tiles: Array in ground + walls:
+        for tiles: Array in walls:
             tiles[0] = int(chapter_x(tiles[0] * TILE)) / TILE
             if key == "abyss" and tiles[0] * TILE < ANATOMY_X:
                 tiles[1] += CELLAR_TOP / TILE
-        for point: Dictionary in checkpoints + items + enemies + signs + hidden + chests:
+        for point: Dictionary in checkpoints + items + signs + hidden + chests:
             point["position"][0] = chapter_x(point["position"][0])
             if key == "abyss" and point["position"][0] < ANATOMY_X:
                 point["position"][1] += CELLAR_TOP
-        for enemy: Dictionary in enemies:
-            for limit in 2:
-                enemy["patrol"][limit] = chapter_x(enemy["patrol"][limit])
         for route: Dictionary in routes:
             route["x"] = chapter_x(route["x"])
             if key == "abyss" and route["x"] < ANATOMY_X:
                 route["floor"] += CELLAR_TOP
-        _build_chapter_floors(row, floor_gap, width, chapter_floor, ground, passages)
-        for passage: Dictionary in passages:
-            var gap: Vector2 = passage["gap"]
-            if gap != Vector2.ZERO:
-                var x := gap.x - 34.0 if key == "mortal" else gap.y + 34.0
-                signs.append(_label(int(x), chapter_floor - 55, "空格  跳过石台"))
+        _build_chapter_floors(row, width, chapter_floor, ground, passages)
         if key == "abyss":
             signs.append(_label(int(chapter_x(1248)) + 80, CELLAR_TOP + 166, "按住 A + W 攀墙"))
             ground.append_array([
@@ -293,17 +269,16 @@ static func build(key: String, entry: String) -> Dictionary:
         passage_barrier_x = THEATRE_THRESHOLD_X
         routes.append(_passage_door(THEATRE_ENTRY_X, THEATRE_STAGE_ARRIVAL, key, "W  进入大剧院", 171.0))
         routes.append(_passage_door(THEATRE_RETURN_X, Vector2i(THEATRE_ENTRY_X, FLOOR), key, "W  返回长街", 76.0))
-        var main_curtain := _gate(THEATRE_MAIN_CURTAIN_X, THEATRE_STAGE.position.y, key, "", "W  拉开戏幕")
+        var main_curtain := _gate(THEATRE_MAIN_CURTAIN_X, FLOOR, key, "", "W  拉开戏幕", 118.0)
         main_curtain["theatre_curtain"] = true
         main_curtain["reach"] = 46.0
         routes.append(main_curtain)
         var stage_route := _curtain(THEATRE_STAGE_CURTAIN_X, 1, THEATRE_BACKSTAGE, "left", "W  从幕侧进入后台")
-        stage_route["floor"] = THEATRE_STAGE.position.y
+        stage_route["prompt_height"] = 110.0
         stage_route["reach"] = 28.0
         routes.append(stage_route)
         if entry == "backstage_left":
-            spawn = Vector2(THEATRE_STAGE_CURTAIN_X - CURTAIN_ARRIVAL_OFFSET,
-                THEATRE_STAGE.position.y - CHECKPOINT_HEIGHT)
+            spawn = Vector2(THEATRE_STAGE_CURTAIN_X - CURTAIN_ARRIVAL_OFFSET, FLOOR - CHECKPOINT_HEIGHT)
     return {
         "id": ID, "tilemap": SCENE_PATHS.get(key, SCENE), "section": key, "entry": entry, "realm": realm,
         "material": material, "art": art, "width": width, "height": height, "tile_size": TILE,
@@ -313,8 +288,8 @@ static func build(key: String, entry: String) -> Dictionary:
         "spiral": spiral,
         "fall_y": (CELLAR_BOTTOM if key == "abyss" else height) + 18,
         "ground": ground, "walls": walls, "checkpoints": checkpoints,
-        "floor_gap": floor_gap, "passages": passages,
-        "enemies": enemies, "items": items, "chests": chests, "signs": signs, "hidden_regions": hidden,
+        "passages": passages,
+        "enemies": [], "items": items, "chests": chests, "signs": signs, "hidden_regions": hidden,
         "routes": routes, "ending": ending, "ending_message": ending_message,
     }
 
@@ -324,34 +299,20 @@ static func chapter_x(x: float) -> float:
     return x + room * PASSAGE_WIDTH
 
 
-static func _build_chapter_floors(row: Array, floor_gap: Vector2, width: int, floor_y: int,
+static func _build_chapter_floors(row: Array, width: int, floor_y: int,
         ground: Array, passages: Array) -> void:
     for index in row.size():
         var start := index * ROOM_STRIDE
         var end := start + ROOM_WIDTH
         if row[index] == "12":
             _banks(ground, start, width, Vector2(ANATOMY_SLAB.position.x, ANATOMY_SLAB.end.x), FLOOR)
-        elif start < floor_gap.x and floor_gap.y < end:
-            _banks(ground, start, end, floor_gap, floor_y)
         else:
             ground.append(_rect(start, floor_y, ROOM_WIDTH, FOUNDATION_DEPTH))
         if index == row.size() - 1:
             break
         var id := "%s_%s" % [row[index], row[index + 1]]
-        var passage := {"id": id, "x": end, "floor": floor_y, "gap": Vector2.ZERO, "steps": []}
-        var breach: Dictionary = BROKEN_PASSAGES.get(id, {})
-        if breach.is_empty():
-            ground.append(_rect(end, floor_y, PASSAGE_WIDTH, FOUNDATION_DEPTH))
-        else:
-            var gap: Vector2 = breach["gap"] + Vector2.ONE * end
-            passage["gap"] = gap
-            _banks(ground, end, end + PASSAGE_WIDTH, gap, floor_y)
-            for step: Rect2i in breach["steps"]:
-                var at := step.position + Vector2i(end, floor_y - FLOOR)
-                var tiles := _rect(at.x, at.y, step.size.x, step.size.y)
-                ground.append(tiles)
-                passage["steps"].append(Rect2i(at, step.size))
-        passages.append(passage)
+        ground.append(_rect(end, floor_y, PASSAGE_WIDTH, FOUNDATION_DEPTH))
+        passages.append({"id": id, "x": end, "floor": floor_y})
 
 
 static func _banks(ground: Array, start: int, end: int, gap: Vector2, floor_y: int) -> void:
@@ -392,11 +353,3 @@ static func _checkpoint(id: String, x: int, floor_y: int) -> Dictionary:
 
 static func _item(id: String, x: int, y: int) -> Dictionary:
     return {"ability": id, "id": id + "_unlock", "position": [x, y]}
-
-
-static func _chest(x: int, y: int) -> Dictionary:
-    return {"position": [x, y]}
-
-
-static func _enemy(x: int, left: int, right: int) -> Dictionary:
-    return {"type": "BasicEnemy", "position": [x, FLOOR - 20], "patrol": [left, right]}

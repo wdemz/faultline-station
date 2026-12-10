@@ -27,8 +27,6 @@ var entry := ""
 var transferring := false
 var location_label: Label
 var route_label: Label
-var gap_label: Label
-var _gap_takeoff := Vector2.ZERO
 var _location_tween: Tween
 var _pause_abilities: Label
 var nearby_route: Dictionary = {}
@@ -122,9 +120,7 @@ func _ready() -> void:
     player.camera.reset_smoothing()
     if _passage_barrier_x > 0:
         _add_passage_barrier(_passage_barrier_x)
-    if section == "mortal":
-        _add_one_way_platform(Layout.THEATRE_STAGE, "TheatreStage")
-    if data["spiral"]:
+    if data["spiral"] or section in ["S3", "return"]:
         player.floor_snap_length = 5.0
     _scenery = Scenery.new()
     add_child(_scenery)
@@ -150,16 +146,13 @@ func _ready() -> void:
         _workshop.hammer_collected.connect(hud.show_notice.bind("拾取了修理锤", "靠近钟表台后方的大蓝窗，按 J 敲碎玻璃。"))
         _workshop.glass_broken.connect(_on_workshop_glass_broken)
     elif section == "abyss":
-        for surface: Rect2i in Layout.ANATOMY_PLATFORMS:
-            _add_one_way_platform(surface, "AnatomyPlatform")
         _anatomy_floor = AnatomyFloor.new()
         _anatomy_floor.build(progress.get(ANATOMY_FLOOR_BROKEN) == true)
         $Terrain.add_child(_anatomy_floor)
         if _anatomy_floor.broken:
-            _scenery.show_anatomy_cellar_light()
-        player.floor_impact.connect(_on_anatomy_floor_impact)
+            _scenery.collapse_anatomy_stage(false)
         _anatomy_hint = _badge($Signs, Layout.PALETTE["abyss"])
-        _anatomy_hint.text = "从高台跳下，踩碎裂石地板"
+        _anatomy_hint.text = "踩过裂石地板，进入地窖"
         _anatomy_hint.reset_size()
         _update_anatomy_camera()
         player.camera.reset_smoothing()
@@ -170,6 +163,15 @@ func _ready() -> void:
                 or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
         _reveal_room(_room_cover(1.0, section, player.global_position))
+
+
+func _physics_process(delta: float) -> void:
+    super._physics_process(delta)
+    if _anatomy_floor and player.health > 0 and _standing_on_floor(Layout.FLOOR):
+        var local_x: float = player.position.x - Layout.ANATOMY_SLAB.position.x
+        if _anatomy_floor.break_underfoot(local_x, player.body_half_width()):
+            progress[ANATOMY_FLOOR_BROKEN] = true
+            _scenery.collapse_anatomy_stage(true)
 
 
 func _process(_delta: float) -> void:
@@ -191,7 +193,7 @@ func _process(_delta: float) -> void:
     for route: Dictionary in data["routes"]:
         if route["hint"].is_empty():
             continue
-        if route.get("theatre_curtain", false) and not _at_theatre_curtain():
+        if route.get("theatre_curtain", false) and not _standing_on_floor(Layout.FLOOR):
             continue
         if route.has("arrival") and (route["x"] < _passage_barrier_x) != (player.position.x < _passage_barrier_x):
             continue
@@ -210,15 +212,11 @@ func _process(_delta: float) -> void:
         if (_route_unlocked(nearby_route) and player.velocity.x * direction > 0 and player.is_on_floor()
                 and absf(player.position.x - nearby_route["x"]) <= Layout.WALK_GATE_REACH):
             _travel(nearby_route)
-    if gap_label:
-        gap_label.visible = absf(player.position.x - _gap_takeoff.x) <= 155.0
-        if gap_label.visible:
-            _move_prompt(gap_label, _gap_takeoff + Vector2(65.0, -57.0))
 
 
-func _at_theatre_curtain() -> bool:
+func _standing_on_floor(floor_y: float) -> bool:
     var feet_y: float = player.position.y + player.body_half_height()
-    return player.is_on_floor() and absf(feet_y - Layout.THEATRE_STAGE.position.y) < 2.0
+    return player.is_on_floor() and absf(feet_y - floor_y) < 2.0
 
 
 func _is_on_abyss_lower_floor(at: Vector2) -> bool:
@@ -236,14 +234,6 @@ func _update_anatomy_camera() -> void:
         camera.limit_top = 0
     elif screen_top >= Layout.CELLAR_TOP - 1 or player.position.x < Layout.ANATOMY_X:
         camera.limit_top = Layout.CELLAR_TOP
-
-
-func _on_anatomy_floor_impact(collider: Object, speed: float) -> void:
-    var local_x: float = player.position.x - Layout.ANATOMY_SLAB.position.x
-    if _anatomy_floor.break_on_impact(collider, speed, local_x, player.body_half_width()):
-        progress[ANATOMY_FLOOR_BROKEN] = true
-        player.velocity.y = speed * 0.72
-        _scenery.show_anatomy_cellar_light()
 
 
 func _update_route_prompt() -> void:
@@ -280,25 +270,12 @@ func _add_passage_barrier(x: int) -> void:
     $Terrain.add_child(barrier)
 
 
-func _add_one_way_platform(bounds: Rect2i, platform_name: String) -> void:
-    var platform := StaticBody2D.new()
-    platform.name = platform_name
-    platform.collision_layer = Constants.GROUND
-    platform.collision_mask = 0
-    platform.position = Vector2(bounds.get_center())
-    var collision := CollisionShape2D.new()
-    var surface := RectangleShape2D.new()
-    surface.size = Vector2(bounds.size)
-    collision.shape = surface
-    collision.one_way_collision = true
-    platform.add_child(collision)
-    $Terrain.add_child(platform, true)
-
-
 func _saved_position(raw: Variant) -> Vector2:
     var at := super._saved_position(raw)
-    if section == "abyss" and not _is_on_abyss_lower_floor(at):
-        if at.x < Layout.ANATOMY_X or at.y >= float(data["height"]):
+    if section == "abyss":
+        if _is_on_abyss_lower_floor(at):
+            at.y = minf(at.y, Layout.CELLAR_FLOOR - player.body_half_height())
+        elif at.x < Layout.ANATOMY_X or at.y >= float(data["height"]):
             return _checkpoint_position()
     if _passage_barrier_x <= 0:
         return at
@@ -361,7 +338,7 @@ func _travel(route: Dictionary) -> void:
     if _workshop and _workshop.is_striking:
         return
     if route.get("theatre_curtain", false):
-        if _at_theatre_curtain():
+        if _standing_on_floor(Layout.FLOOR):
             var curtain_open: bool = progress.get("theatre_curtain_open") != true
             progress["theatre_curtain_open"] = curtain_open
             _scenery.set_theatre_curtain_open(curtain_open)
@@ -578,12 +555,6 @@ func _style_interface() -> void:
     location_label = _badge(room_caption, color)
     $Signs.z_index = 8
     route_label = _badge($Signs, color)
-    var gap: Vector2 = data["floor_gap"]
-    if gap != Vector2.ZERO:
-        _gap_takeoff = Vector2(gap.y, Layout.FLOOR)
-        gap_label = _badge($Signs, color)
-        gap_label.text = "←  空格 ×2"
-        gap_label.reset_size()
     var map_layer := CanvasLayer.new()
     map_layer.layer = 6
     add_child(map_layer)

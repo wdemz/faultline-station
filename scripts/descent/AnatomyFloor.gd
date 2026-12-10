@@ -1,9 +1,8 @@
 extends Node2D
-## The cracked masonry carries light landings and collapses under a high fall.
+## The cracked masonry collapses once the player puts their weight on it.
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
-const IMPACT_SPEED := 550.0
 const DEBRIS_TIME := 0.72
 const CRACKS := [
     [Vector2(8, 1), Vector2(24, -5), Vector2(35, -3), Vector2(51, -9),
@@ -15,7 +14,6 @@ const CRACKS := [
 ]
 
 var broken := false
-var _body: StaticBody2D
 var _shape: CollisionShape2D
 var _debris_time := DEBRIS_TIME
 var _impact_x := 0.0
@@ -24,28 +22,26 @@ var _impact_x := 0.0
 func build(restored: bool) -> void:
     name = "AnatomyFloor"
     position = Vector2(Layout.ANATOMY_SLAB.position)
-    z_index = -3
+    z_index = -7
     broken = restored
     set_process(false)
     if broken:
         return
     var size := Vector2(Layout.ANATOMY_SLAB.size)
-    _body = StaticBody2D.new()
-    _body.collision_layer = Constants.GROUND
-    _body.collision_mask = 0
-    _body.position = size * 0.5
+    var body := StaticBody2D.new()
+    body.collision_layer = Constants.GROUND
+    body.collision_mask = 0
+    body.position = size * 0.5
     _shape = CollisionShape2D.new()
     var rect := RectangleShape2D.new()
     rect.size = size
     _shape.shape = rect
-    _body.add_child(_shape)
-    add_child(_body)
+    body.add_child(_shape)
+    add_child(body)
 
 
-func break_on_impact(collider: Object, speed: float, local_x: float, clearance: float) -> bool:
-    if broken or collider != _body or speed < IMPACT_SPEED:
-        return false
-    if local_x < clearance or local_x > Layout.ANATOMY_SLAB.size.x - clearance:
+func break_underfoot(local_x: float, clearance: float) -> bool:
+    if broken or local_x < clearance or local_x > Layout.ANATOMY_SLAB.size.x - clearance:
         return false
     broken = true
     _shape.set_deferred("disabled", true)
@@ -72,7 +68,10 @@ func _draw() -> void:
             draw_set_transform(Vector2.ZERO)
             draw_polyline(points, Color("#291c2b"), 2.0)
         return
+    # Project the opening onto the foreground floor tiles.
+    draw_set_transform(Vector2(0, 18), 0.0, Vector2(1.0, 0.76))
     _draw_opening()
+    draw_set_transform(Vector2.ZERO)
     if _debris_time < DEBRIS_TIME:
         _draw_debris()
 

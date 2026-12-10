@@ -27,16 +27,16 @@
 | 凡间 | 长街 → 剧院 → 后台 → 钟表工坊 → 诊所 | 琥珀灯火、深木与冷蓝窗光 |
 | 冥域 | 解剖剧场 → 踩碎裂石地板进入地窖 → 向左经过双拱廊 → 祭坛 → 斗兽场 → 赌坊 | 血红与暗紫、错落铁链、少量绿火和飘散余烬 |
 
-主房使用 640 × 360 的像素画。竖井和半圈平台使用 640 × 720，化神桥和结局用 840 × 360。场景由远景底板、中景道具和近景遮挡组成。九段廊道的贴图延伸进两侧房间，用当地的光色过渡。教堂与赐器室、斗兽场与祭坛之间可踩石台跳过缺口。在门前按 W 时，画面向门口收拢，再从抵达的位置展开。短梯门槛、化神桥桥面和封闭桥门按游戏碰撞的位置摆放。
+主房使用 640 × 360 的像素画。竖井和半圈平台使用 640 × 720，化神桥和结局用 840 × 360。场景由远景底板、中景道具和近景遮挡组成。九段廊道的贴图延伸进两侧房间，用当地的光色过渡。断拱廊、裂石栈道和剧院舞台都铺成了连续地面。走上解剖剧场的裂石地板会落入地窖，回桥短梯可以直接步行上下。在门前按 W 时，画面向门口收拢，再从抵达的位置展开。
 
 上段竖井从天界淡金石壁过渡到长街的暖光，下段从诊所的青色灯光沉入冥域的暗红。踏步、扶手和侧梁沿同一条三维螺旋绕柱直达井底，并投影到 2D 关卡。上梯后按住 D 下行，按 A 往回走，到达井底后可横向移动到出口。
 
 在 Godot 打开 [钟表工坊](scenes/levels/ClockWorkshop.tscn) 并按 F6 可直接试玩。沿平地走过钟表台，碰到修理锤即可拾取。靠近钟表台后方的大蓝窗，按 J 敲碎玻璃，再按 W 翻过窗框进入诊所。检查点和手动存档会保存锤子与玻璃的状态。
 
-- 改房间位置、路线、平台和拾取点，编辑 `scripts/descent/DescentLayout.gd`。
+- 改房间位置、路线、地板和拾取点，编辑 `scripts/descent/DescentLayout.gd`。
 - 打开 `scenes/levels/DescentParallaxPreview.tscn` 并按 F6 查看三层完整地图和各房间。用左右键沿三层路线查看接缝，用 Page Up / Page Down 切换预览。
 - 视差贴图、原图对应关系和补绘记录见 [视差素材](assets/descent/parallax/README.md)。家具和柱脚跟随地面坐标，远处的井壁和空气中的微粒保留视差。
-- 原版像素素材由 `art_pipeline/build_descent_art.py` 生成，补绘背景、石材和门洞由 `art_pipeline/build_descent_details.py` 整理。更新底图后运行 `python art_pipeline/repaint_descent_ground.py` 重建各房间、廊道、桥面、短梯和半圈平台的地面。此脚本依赖 Pillow 和 NumPy。跳台立面及剧院、诊所的地面底图由 `art_pipeline/build_descent_floors.py` 生成。
+- 原版像素素材由 `art_pipeline/build_descent_art.py` 生成，补绘背景、石材和门洞由 `art_pipeline/build_descent_details.py` 整理。更新底图后运行 `python art_pipeline/repaint_descent_ground.py` 重建各房间、廊道、桥面、短梯和半圈平台的地面。此脚本依赖 Pillow 和 NumPy。剧院、诊所的地面底图由 `art_pipeline/build_descent_floors.py` 生成。
 - 运行 `python art_pipeline/build_descent_passages.py` 可重建九段短廊。运行 `python art_pipeline/build_descent_thresholds.py` 可重建场景里的石阶、门槛和半圈平台栏杆。两个脚本均依赖 Pillow。
 - 原始 CC0 素材与作者来源见 [素材来源](assets/descent/SOURCES.md)。
 
