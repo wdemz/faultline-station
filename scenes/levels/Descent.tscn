@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c2saeqmjj1xsg"]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/Level1.tscn" id="1"]
+[ext_resource type="Script" uid="uid://cbr5lsgdbhgkb" path="res://scripts/descent/Descent.gd" id="2"]
+
+[node name="Descent" unique_id=1193055253 instance=ExtResource("1")]
+texture_filter = 1
+script = ExtResource("2")

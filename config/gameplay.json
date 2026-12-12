@@ -1,0 +1,40 @@
+{
+  "player": {
+    "speed": 244,
+    "gravity": 1500,
+    "max_fall_speed": 750,
+    "jump_force": -465,
+    "max_health": 5,
+    "attack_damage": 1,
+    "attack_time": 0.45,
+    "attack_reach": 120,
+    "attack_height": 68,
+    "attack_offset_y": -18,
+    "attack_hit_at": 0.52,
+    "hurt_time": 0.23,
+    "invulnerable_time": 0.9,
+    "knockback": 230,
+    "hurt_lift": -235,
+    "death_delay": 0.55,
+    "camera_speed": 7
+  },
+  "enemy": {
+    "speed": 68,
+    "max_health": 2,
+    "contact_damage": 1,
+    "gravity": 1500,
+    "max_fall_speed": 750,
+    "hit_flash": 0.14,
+    "scale": 2.0
+  },
+  "controls": {
+    "move_left": "A",
+    "move_right": "D",
+    "move_up": "W",
+    "move_down": "S",
+    "jump": "Space",
+    "attack": "J",
+    "dash": "K",
+    "pause": "Escape"
+  }
+}
