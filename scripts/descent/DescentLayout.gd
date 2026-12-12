@@ -4,7 +4,13 @@ const ID := "descent"
 const SCENE := "res://scenes/levels/Descent.tscn"
 const WORKSHOP := "workshop"
 const CLINIC := "clinic"
+const BELFRY := "sky_belfry"
+const BELFRY_SPAWN := Vector2(331, 853)
+const BELFRY_CP_WEST := "西侧平台"
+const BELFRY_CP_EAST := "东侧平台"
+const BELFRY_CP_TOWER := "云上钟楼"
 const SCENE_PATHS := {
+    BELFRY: "res://scenes/levels/SkyBelfry.tscn",
     WORKSHOP: "res://scenes/levels/ClockWorkshop.tscn",
     CLINIC: "res://scenes/levels/Clinic.tscn",
 }
@@ -24,7 +30,16 @@ const CELLAR_TOP := 352
 const CELLAR_FLOOR := CELLAR_TOP + FLOOR
 const CELLAR_BOTTOM := CELLAR_TOP + 360
 const CELLAR_STAIRS_X := ANATOMY_X + 136
-const TREASURY_DOOR_X := 2 * ROOM_STRIDE + ROOM_WIDTH
+const ABYSS_ROOM_END := ANATOMY_X + ANATOMY_WIDTH
+const ABYSS_LOOP_PASSAGE := "12_09"
+const ABYSS_LOOP_PASSAGE_WIDTH := 832
+const ABYSS_LOOP_LENGTH := ABYSS_ROOM_END + ABYSS_LOOP_PASSAGE_WIDTH
+const ABYSS_LOOP_START := -ABYSS_LOOP_PASSAGE_WIDTH / 2
+const ABYSS_LOOP_END := ABYSS_LOOP_START + ABYSS_LOOP_LENGTH
+const TREASURY_START_X := 2 * ROOM_STRIDE
+const ARCADE_ENTRANCE_X := TREASURY_START_X - PASSAGE_WIDTH / 2
+const ARCADE_CAMERA_RIGHT := TREASURY_START_X + 128
+const TREASURY_DOOR_X := TREASURY_START_X + ROOM_WIDTH
 const THEATRE_THRESHOLD_X := ROOM_STRIDE
 const THEATRE_HALL_RIGHT_X := THEATRE_THRESHOLD_X + ROOM_WIDTH
 const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
@@ -71,7 +86,8 @@ const NAMES := {
     "01_02": "白石回廊", "02_03": "断拱廊", "03_04": "侧窗廊",
     "05_06": "避雨门廊", "06_07": "剧院后台",
     "09_10": "铁栅廊", "10_11": "裂石栈道", "11_12": "地窖前廊",
-    WORKSHOP: "钟表工坊", CLINIC: "诊所", ANATOMY_CELLAR: "解剖剧场地窖",
+    ABYSS_LOOP_PASSAGE: "藏货回廊",
+    WORKSHOP: "钟表工坊", CLINIC: "诊所", ANATOMY_CELLAR: "解剖剧场地窖", BELFRY: "云上钟楼",
 }
 const REALMS := {
     "heaven": "天界", "mortal": "凡间", "abyss": "冥域",
@@ -88,7 +104,7 @@ const CHAPTER := {
     "abyss": ["09", "10", "11", "12"],
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
-const ROOMS := ["B1", "S3", "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
+const ROOMS := [BELFRY, "S3", "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
     WORKSHOP, CLINIC, "return", "bridge_gate"]
 
 
@@ -112,14 +128,12 @@ static func build(key: String, entry: String) -> Dictionary:
     var passages: Array = []
     var ending := ""
     var ending_message := ""
-    var passage_barrier_x := 0
+    var passage_barriers: Array[int] = []
     match key:
         "B1":
+            # The original bridge composition is still available in the art preview.
             width = WIDE_WIDTH
-            spawn.x = 420
             ground = [_rect(0, FLOOR, 848, 32)]
-            routes = [_gate(796, FLOOR, "S3", "", "W  走上短梯", 44.0)]
-            signs = [_label(422, 222, "A / D 移动   空格跳跃   J 攻击"), _label(600, 214, "短梯  →")]
         "bridge_gate":
             width = WIDE_WIDTH
             art = ["B1"]
@@ -137,13 +151,27 @@ static func build(key: String, entry: String) -> Dictionary:
                 _rect(SHORT_STAIR_END.x, SHORT_STAIR_END.y, width - SHORT_STAIR_END.x, 32)]
             routes = [_gate(567, SHORT_STAIR_END.y, "heaven", "", "W  进入天界", 113.0)] if key == "S3" else [
                 _gate(567, SHORT_STAIR_END.y, "bridge_gate", "", "W  返回化神桥", 113.0)]
+        BELFRY:
+            width = 1052
+            height = 972
+            realm = "bridge"
+            material = "heaven"
+            art = []
+            spawn = BELFRY_SPAWN
+            checkpoints = [_checkpoint(BELFRY_CP_WEST, 202, 680),
+                _checkpoint(BELFRY_CP_EAST, 638, 680), _checkpoint(BELFRY_CP_TOWER, 653, 465)]
+            routes = [_gate(586, 465, "S3", "", "W  经钟楼前往短梯", 61.0)]
+            signs = [_label(331, 800, "A / D 移动   空格连续跳跃   J 攻击"),
+                _label(198, 809, "W / S  攀爬藤蔓"), _label(853, 819, "←  向左找藤蔓"),
+                _label(747, 632, "W / S  攀爬藤蔓")]
         "heaven":
-            spawn.x = 2472
+            spawn.x = 119
             items = [_item("double_jump", 1655, 259)]
             chests = [{"position": [2109, 250]}]
             checkpoints = [_checkpoint("白石医室", 2382, FLOOR), _checkpoint("玫瑰窗", 814, FLOOR)]
-            routes = [_gate(119, FLOOR, "S1", "", "W  下行竖井", 46.0)]
-            signs = [_label(2290, 166, "←  从左侧下行"), _label(211, 234, "←  下行竖井")]
+            routes = [_gate(2472, FLOOR, "S1", "", "W  下行竖井", 46.0)]
+            signs = [_label(211, 221, "前往教堂  →"), _label(320, 318, "W 上台阶 · S 下台阶"),
+                _label(2290, 166, "下行竖井  →")]
         "mortal":
             checkpoints = [_checkpoint("雨巷", 140, FLOOR)]
         THEATRE_BACKSTAGE:
@@ -179,8 +207,7 @@ static func build(key: String, entry: String) -> Dictionary:
                 _gate(40, FLOOR, WORKSHOP, "clinic", "W  返回钟表工坊")]
         "abyss":
             spawn.x = 2320
-            width = ANATOMY_X + ANATOMY_WIDTH
-            walls.append(_rect(1248, 128, 32, 160))
+            width = ABYSS_ROOM_END
             checkpoints = [_checkpoint("冷光", 2367, FLOOR), _checkpoint("黑石祭坛", 1425, FLOOR)]
             items = [_item("wall_climb", 1975, 263)]
             hidden = [{"id": "green_seal", "position": [366, FLOOR - CHECKPOINT_HEIGHT],
@@ -235,10 +262,6 @@ static func build(key: String, entry: String) -> Dictionary:
     if not row.is_empty():
         var chapter_floor := CELLAR_FLOOR if key == "abyss" else FLOOR
         spawn.x = chapter_x(spawn.x)
-        for tiles: Array in walls:
-            tiles[0] = int(chapter_x(tiles[0] * TILE)) / TILE
-            if key == "abyss" and tiles[0] * TILE < ANATOMY_X:
-                tiles[1] += CELLAR_TOP / TILE
         for point: Dictionary in checkpoints + items + signs + hidden + chests:
             point["position"][0] = chapter_x(point["position"][0])
             if key == "abyss" and point["position"][0] < ANATOMY_X:
@@ -249,24 +272,32 @@ static func build(key: String, entry: String) -> Dictionary:
                 route["floor"] += CELLAR_TOP
         _build_chapter_floors(row, width, chapter_floor, ground, passages)
         if key == "abyss":
-            signs.append(_label(int(chapter_x(1248)) + 80, CELLAR_TOP + 166, "按住 A + W 攀墙"))
             ground.append_array([
                 _rect(ANATOMY_X - TILE, -CELLAR_TOP, TILE, CELLAR_TOP * 2),
+                _rect(ABYSS_ROOM_END, -CELLAR_TOP, TILE, CELLAR_TOP * 2),
                 _rect(ANATOMY_X, CELLAR_FLOOR, ANATOMY_WIDTH, FOUNDATION_DEPTH),
+                _rect(-ABYSS_LOOP_PASSAGE_WIDTH, CELLAR_FLOOR, ABYSS_LOOP_PASSAGE_WIDTH, FOUNDATION_DEPTH),
+                _rect(ABYSS_ROOM_END, CELLAR_FLOOR, ABYSS_LOOP_PASSAGE_WIDTH, FOUNDATION_DEPTH),
             ])
+            passages.append({"id": ABYSS_LOOP_PASSAGE, "x": ABYSS_ROOM_END, "floor": CELLAR_FLOOR})
             checkpoints.append(_checkpoint("地窖灯火", ANATOMY_X + 390, CELLAR_FLOOR))
             var stairs := _passage_door(CELLAR_STAIRS_X, Vector2i(ANATOMY_X + 448, FLOOR),
                 key, "W  返回解剖剧场", 96.0)
             stairs["floor"] = CELLAR_FLOOR
             routes.append(stairs)
     if key == "heaven":
-        passage_barrier_x = TREASURY_DOOR_X
+        passage_barriers = [TREASURY_START_X, TREASURY_DOOR_X]
+        var treasury_arch := TREASURY_START_X + ROOM_WIDTH / 2
+        routes.append(_passage_door(ARCADE_ENTRANCE_X, Vector2i(treasury_arch, FLOOR),
+            key, "W  沿拱廊前往赐器室", 94.0))
+        routes.append(_passage_door(treasury_arch, Vector2i(ARCADE_ENTRANCE_X, FLOOR),
+            key, "W  返回断拱廊", 84.0))
         var left := TREASURY_DOOR_X - PASSAGE_DOOR_OFFSET
         var right := TREASURY_DOOR_X + PASSAGE_DOOR_OFFSET
-        routes.append(_passage_door(left, Vector2i(right, FLOOR), key, "W  前往侧窗廊", 96.0))
+        routes.append(_passage_door(left, Vector2i(right, FLOOR), key, "W  前往医室", 96.0))
         routes.append(_passage_door(right, Vector2i(left, FLOOR), key, "W  返回赐器室", 96.0))
     elif key == "mortal":
-        passage_barrier_x = THEATRE_THRESHOLD_X
+        passage_barriers = [THEATRE_THRESHOLD_X]
         routes.append(_passage_door(THEATRE_ENTRY_X, THEATRE_STAGE_ARRIVAL, key, "W  进入大剧院", 171.0))
         routes.append(_passage_door(THEATRE_RETURN_X, Vector2i(THEATRE_ENTRY_X, FLOOR), key, "W  返回长街", 76.0))
         var main_curtain := _gate(THEATRE_MAIN_CURTAIN_X, FLOOR, key, "", "W  拉开戏幕", 118.0)
@@ -282,9 +313,11 @@ static func build(key: String, entry: String) -> Dictionary:
     return {
         "id": ID, "tilemap": SCENE_PATHS.get(key, SCENE), "section": key, "entry": entry, "realm": realm,
         "material": material, "art": art, "width": width, "height": height, "tile_size": TILE,
-        "camera_bounds": [0, 0, width, CELLAR_BOTTOM if key == "abyss" else height], "spawn": [spawn.x, spawn.y],
-        "side_bounds": Vector2(0, width),
-        "passage_barrier_x": passage_barrier_x,
+        "camera_bounds": ([-ABYSS_LOOP_PASSAGE_WIDTH, 0, ABYSS_LOOP_LENGTH, CELLAR_BOTTOM]
+            if key == "abyss" else [0, 0, width, height]),
+        "spawn": [spawn.x, spawn.y],
+        "side_bounds": Vector2(-ABYSS_LOOP_PASSAGE_WIDTH, ABYSS_LOOP_LENGTH) if key == "abyss" else Vector2(0, width),
+        "passage_barriers": passage_barriers,
         "spiral": spiral,
         "fall_y": (CELLAR_BOTTOM if key == "abyss" else height) + 18,
         "ground": ground, "walls": walls, "checkpoints": checkpoints,
@@ -297,6 +330,10 @@ static func build(key: String, entry: String) -> Dictionary:
 static func chapter_x(x: float) -> float:
     var room := clampi(floori(x / ROOM_WIDTH), 0, 3)
     return x + room * PASSAGE_WIDTH
+
+
+static func abyss_loop_x(x: float) -> float:
+    return ABYSS_LOOP_START + fposmod(x - ABYSS_LOOP_START, ABYSS_LOOP_LENGTH)
 
 
 static func _build_chapter_floors(row: Array, width: int, floor_y: int,

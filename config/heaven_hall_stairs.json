@@ -1,0 +1,7 @@
+{
+  "painting_lift": 16,
+  "treads": [
+    {"left": 19, "right": 622, "lip_y": 270, "rise": 12, "walk_y": 266},
+    {"left": 43, "right": 596, "lip_y": 248, "rise": 12, "walk_y": 244}
+  ]
+}

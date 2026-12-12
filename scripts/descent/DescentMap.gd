@@ -2,18 +2,18 @@ extends Control
 ## Overlay for the authored route, with the active room highlighted.
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const POSITIONS := {
-    "B1": Vector2(446, 61), "S3": Vector2(446, 99),
+    Layout.BELFRY: Vector2(249, 61), "S3": Vector2(249, 99),
     "01": Vector2(151, 137), "02": Vector2(249, 137),
     "03": Vector2(347, 137), "04": Vector2(445, 137),
-    "S1": Vector2(151, 175), "S4": Vector2(249, 175),
+    "S1": Vector2(445, 175), "S4": Vector2(546, 175),
     "05": Vector2(151, 213), "06": Vector2(249, 213),
     "07": Vector2(347, 213), "08": Vector2(445, 213),
     "S2": Vector2(445, 245), "12": Vector2(445, 278),
-    Layout.ANATOMY_CELLAR: Vector2(445, 316),
-    "09": Vector2(151, 316), "10": Vector2(249, 316), "11": Vector2(347, 316),
-    "return": Vector2(69, 316), "bridge_gate": Vector2(69, 236),
+    Layout.ANATOMY_CELLAR: Vector2(445, 307),
+    "09": Vector2(151, 307), "10": Vector2(249, 307), "11": Vector2(347, 307),
+    "return": Vector2(69, 307), "bridge_gate": Vector2(69, 236),
 }
-const PATH := ["B1", "S3", "04", "03", "02", "01", "S1", "05", "06", "07", "08",
+const PATH := [Layout.BELFRY, "S3", "01", "02", "03", "04", "S1", "05", "06", "07", "08",
     "S2", "12", Layout.ANATOMY_CELLAR, "11", "10", "09", "return", "bridge_gate"]
 
 var level: Node
@@ -59,6 +59,14 @@ func _draw() -> void:
             draw_line(POSITIONS[from], POSITIONS[to], Color("#d7b783"), 2.0)
             draw_circle(at, 5.0, Color("#e4c581"))
     _connect_point("S1", "S4", Color("#91877c"))
+    var loop_active := active == Layout.ABYSS_LOOP_PASSAGE
+    var loop_line := PackedVector2Array([
+        POSITIONS["09"], Vector2(124, 323), Vector2(124, 336), Vector2(472, 336),
+        Vector2(472, 323), POSITIONS[Layout.ANATOMY_CELLAR],
+    ])
+    draw_polyline(loop_line, Color("#d7b783") if loop_active else Color("#66727a"), 2.0 if loop_active else 1.0)
+    if loop_active:
+        draw_circle(Vector2(298, 336), 4.0, Color("#e4c581"))
     for key: String in POSITIONS:
         var at: Vector2 = POSITIONS[key]
         var zone := Color("#c5aa90")
@@ -73,9 +81,9 @@ func _draw() -> void:
             Layout.ANATOMY_CELLAR: label = "地窖"
         var label_width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
         draw_string(font, at + Vector2(-label_width * 0.5, 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, zone)
-    draw_string(font, Vector2(523, 141), "天界  ←", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e4d197"))
+    draw_string(font, Vector2(523, 141), "天界  →", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e4d197"))
     draw_string(font, Vector2(523, 217), "凡间  →", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e4a86a"))
-    draw_string(font, Vector2(523, 321), "冥域  ←", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e1919d"))
+    draw_string(font, Vector2(523, 314), "冥域", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e1919d"))
     draw_string(font, Vector2(34, 76), "当前位置  " + String(Layout.NAMES.get(active, "回桥")),
         HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#d8dcdb"))
 

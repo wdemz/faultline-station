@@ -1,0 +1,445 @@
+[gd_scene load_steps=33 format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/SkyBelfry.gd" id="level"]
+[ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="player"]
+[ext_resource type="Script" path="res://scripts/levels/BelfryClimbPlayer.gd" id="climber"]
+[ext_resource type="Script" path="res://scripts/levels/BelfryVine.gd" id="vine"]
+[ext_resource type="Script" path="res://scripts/levels/BelfryRope.gd" id="rope"]
+[ext_resource type="Texture2D" path="res://assets/sky_belfry/sky_dusk.png" id="sky"]
+[ext_resource type="Texture2D" path="res://assets/sky_belfry/weathered_masonry_atlas.png" id="masonry"]
+[ext_resource type="Texture2D" path="res://assets/sky_belfry/belfry_bell_atlas.png" id="belfry"]
+[ext_resource type="AudioStream" path="res://assets/sky_belfry/tower_bell.wav" id="chime"]
+
+[ext_resource type="Script" path="res://scripts/levels/Terrain.gd" id="terrain"]
+[ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/PauseMenu.tscn" id="pause"]
+
+[sub_resource type="AtlasTexture" id="RailRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(1, 130, 215, 65)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="LeftGuardianRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(222, 130, 88, 178)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="RightGuardianRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(314, 130, 94, 190)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="BridgeDeckRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(1, 1, 980, 70)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="WestPlatformRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(1, 74, 247, 43)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="EastPlatformRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(250, 74, 247, 43)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="GalleryRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(499, 74, 433, 53)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="ColumnRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(412, 130, 67, 152)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="BelfryRegion"]
+atlas = ExtResource("belfry")
+region = Rect2(0, 0, 133, 214)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="BellRegion"]
+atlas = ExtResource("belfry")
+region = Rect2(135, 0, 30, 33)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="LanternRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(621, 130, 22, 50)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="WestVineRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(647, 130, 88, 225)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="EastVineRegion"]
+atlas = ExtResource("masonry")
+region = Rect2(738, 130, 88, 250)
+filter_clip = true
+
+[sub_resource type="Gradient" id="LanternHaloGradient"]
+offsets = PackedFloat32Array(0, 0.24, 0.62, 1)
+colors = PackedColorArray(1, 0.72, 0.27, 0.46, 1, 0.58, 0.18, 0.17, 1, 0.41, 0.1, 0.05, 1, 0.32, 0.08, 0)
+
+[sub_resource type="GradientTexture2D" id="LanternHalo"]
+gradient = SubResource("LanternHaloGradient")
+width = 82
+height = 66
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="CanvasItemMaterial" id="LanternLight"]
+blend_mode = 1
+
+[sub_resource type="RectangleShape2D" id="Base"]
+size = Vector2(980, 12)
+
+[sub_resource type="RectangleShape2D" id="WestPlatform"]
+size = Vector2(247, 12)
+
+[sub_resource type="RectangleShape2D" id="EastPlatform"]
+size = Vector2(247, 12)
+
+[sub_resource type="RectangleShape2D" id="UpperGallery"]
+size = Vector2(433, 12)
+
+[node name="SkyBelfry" type="Node2D"]
+physics_interpolation_mode = 2
+texture_filter = 1
+script = ExtResource("level")
+initial_section = "sky_belfry"
+
+[node name="Terrain" type="Node2D" parent="."]
+script = ExtResource("terrain")
+
+[node name="Ground" type="TileMapLayer" parent="Terrain"]
+
+[node name="Walls" type="TileMapLayer" parent="Terrain"]
+
+[node name="Signs" type="Node2D" parent="."]
+
+[node name="Entities" type="Node2D" parent="."]
+
+[node name="Backdrop" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Sky" type="Sprite2D" parent="Backdrop"]
+texture = ExtResource("sky")
+texture_filter = 1
+position = Vector2(320, 180)
+
+[node name="Architecture" type="Node2D" parent="."]
+modulate = Color(0.91, 0.77, 0.76, 1)
+
+[node name="BaseWestPillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(107, 897)
+scale = Vector2(1.1, 1.1)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="BaseEastPillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(882, 896)
+scale = Vector2(1.1, 1.1)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="WestPillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(171, 703)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="EastPillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(759, 703)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="GalleryMiddlePillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(530, 489)
+scale = Vector2(0.9, 0.92)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="GalleryEastPillar" type="Sprite2D" parent="Architecture"]
+texture = SubResource("ColumnRegion")
+position = Vector2(637, 491)
+scale = Vector2(1, 1.1)
+centered = false
+z_index = 0
+self_modulate = Color(0.82, 0.88, 0.96, 1)
+
+[node name="Bell" type="Sprite2D" parent="Architecture"]
+position = Vector2(586, 345)
+texture = SubResource("BellRegion")
+centered = false
+offset = Vector2(-15, 1)
+
+[node name="Chime" type="AudioStreamPlayer2D" parent="Architecture/Bell"]
+stream = ExtResource("chime")
+max_distance = 520.0
+max_polyphony = 3
+volume_db = -5.0
+
+[node name="BellTower" type="Sprite2D" parent="Architecture"]
+texture = SubResource("BelfryRegion")
+position = Vector2(520, 251)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+
+[node name="BaseLeftRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(160, 819)
+scale = Vector2(0.69, 0.8)
+centered = false
+z_index = 0
+
+[node name="BaseRightRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(406, 819)
+scale = Vector2(0.72, 0.8)
+centered = false
+z_index = 0
+
+[node name="BaseEastRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(832, 829)
+scale = Vector2(0.62, 0.64)
+centered = false
+
+[node name="WestGuardian" type="Sprite2D" parent="Architecture"]
+texture = SubResource("LeftGuardianRegion")
+position = Vector2(52, 720)
+scale = Vector2(0.84, 0.84)
+centered = false
+flip_h = true
+
+[node name="EastGuardian" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RightGuardianRegion")
+position = Vector2(941, 710)
+scale = Vector2(0.84, 0.84)
+centered = false
+flip_h = true
+
+[node name="WestRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(166, 641)
+scale = Vector2(0.4534, 0.6462)
+centered = false
+z_index = 0
+
+[node name="EastRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(620, 641)
+scale = Vector2(0.4239, 0.6462)
+centered = false
+z_index = 0
+
+[node name="GalleryRail" type="Sprite2D" parent="Architecture"]
+texture = SubResource("RailRegion")
+position = Vector2(362, 418)
+scale = Vector2(0.6182, 0.8185)
+centered = false
+z_index = 0
+
+[node name="WestLamp" type="Sprite2D" parent="Architecture"]
+texture = SubResource("LanternRegion")
+position = Vector2(296, 642)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+self_modulate = Color(1, 0.95, 0.86, 1)
+
+[node name="Halo" type="Sprite2D" parent="Architecture/WestLamp"]
+position = Vector2(11, 18)
+z_index = 1
+material = SubResource("LanternLight")
+texture = SubResource("LanternHalo")
+
+[node name="EastLamp" type="Sprite2D" parent="Architecture"]
+texture = SubResource("LanternRegion")
+position = Vector2(600, 642)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+self_modulate = Color(1, 0.95, 0.86, 1)
+
+[node name="Halo" type="Sprite2D" parent="Architecture/EastLamp"]
+position = Vector2(11, 18)
+z_index = 1
+material = SubResource("LanternLight")
+texture = SubResource("LanternHalo")
+
+[node name="GalleryLamp" type="Sprite2D" parent="Architecture"]
+texture = SubResource("LanternRegion")
+position = Vector2(385, 427)
+scale = Vector2(1, 1)
+centered = false
+z_index = 0
+self_modulate = Color(1, 0.95, 0.86, 1)
+
+[node name="Halo" type="Sprite2D" parent="Architecture/GalleryLamp"]
+position = Vector2(11, 18)
+z_index = 1
+material = SubResource("LanternLight")
+texture = SubResource("LanternHalo")
+
+[node name="Platforms" type="Node2D" parent="."]
+modulate = Color(0.94, 0.77, 0.74, 1)
+
+[node name="Base" type="StaticBody2D" parent="Platforms"]
+position = Vector2(40, 870)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="Platforms/Base"]
+position = Vector2(490, 6)
+shape = SubResource("Base")
+one_way_collision = true
+
+[node name="BridgeDeck" type="Sprite2D" parent="Platforms/Base"]
+texture = SubResource("BridgeDeckRegion")
+centered = false
+
+[node name="WestPlatform" type="StaticBody2D" parent="Platforms"]
+position = Vector2(88, 680)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="Platforms/WestPlatform"]
+position = Vector2(123.5, 6)
+shape = SubResource("WestPlatform")
+one_way_collision = true
+
+[node name="Stone" type="Sprite2D" parent="Platforms/WestPlatform"]
+texture = SubResource("WestPlatformRegion")
+centered = false
+z_index = 0
+
+[node name="EastPlatform" type="StaticBody2D" parent="Platforms"]
+position = Vector2(590, 680)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="Platforms/EastPlatform"]
+position = Vector2(123.5, 6)
+shape = SubResource("EastPlatform")
+one_way_collision = true
+
+[node name="Stone" type="Sprite2D" parent="Platforms/EastPlatform"]
+texture = SubResource("EastPlatformRegion")
+centered = false
+z_index = 0
+
+[node name="UpperGallery" type="StaticBody2D" parent="Platforms"]
+position = Vector2(309, 465)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="Platforms/UpperGallery"]
+position = Vector2(216.5, 6)
+shape = SubResource("UpperGallery")
+one_way_collision = true
+
+[node name="Stone" type="Sprite2D" parent="Platforms/UpperGallery"]
+texture = SubResource("GalleryRegion")
+centered = false
+z_index = 0
+
+[node name="ClimbingVines" type="Node2D" parent="."]
+z_index = 2
+modulate = Color(0.89, 0.79, 0.75, 1)
+
+[node name="WestVine" type="Sprite2D" parent="ClimbingVines"]
+position = Vector2(141, 680)
+texture = SubResource("WestVineRegion")
+centered = false
+offset = Vector2(-44, -29)
+script = ExtResource("vine")
+height = 190
+
+[node name="EastVine" type="Sprite2D" parent="ClimbingVines"]
+position = Vector2(695, 465)
+texture = SubResource("EastVineRegion")
+centered = false
+offset = Vector2(-44, -29)
+script = ExtResource("vine")
+height = 215
+
+[node name="SwingRope" type="Node2D" parent="."]
+position = Vector2(466, 492)
+z_index = 3
+modulate = Color(0.94, 0.8, 0.74, 1)
+script = ExtResource("rope")
+
+[node name="Player" parent="." instance=ExtResource("player")]
+physics_interpolation_mode = 1
+script = ExtResource("climber")
+position = Vector2(331, 853)
+
+[node name="Camera2D" parent="Player" index="3"]
+top_level = true
+process_callback = 0
+
+[node name="RouteMarkers" type="Node2D" parent="."]
+z_index = 3
+
+[node name="First" type="Label" parent="RouteMarkers"]
+offset_left = 306
+offset_top = 752
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "①  桥台"
+
+[node name="Second" type="Label" parent="RouteMarkers"]
+offset_left = 242
+offset_top = 615
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "②"
+
+[node name="Third" type="Label" parent="RouteMarkers"]
+offset_left = 612
+offset_top = 609
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "③"
+
+[node name="Fourth" type="Label" parent="RouteMarkers"]
+offset_left = 646
+offset_top = 339
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "④  钟楼"
+
+[node name="HUD" parent="." instance=ExtResource("hud")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("pause")]
+
+[editable path="Player"]

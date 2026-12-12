@@ -5,13 +5,17 @@ const DETAILS := "res://assets/descent/details/"
 const CUTOUTS := "res://assets/descent/cutouts/"
 const PASSAGES := "res://assets/descent/passages/"
 const BROKEN_ARCADE := preload(PASSAGES + "02_03_broken_arcade_repaint.png")
+const ARCADE_END_WALL := preload(PASSAGES + "02_03_end_wall.png")
+const ARCADE_WALL_BLEND := preload("res://scripts/descent/ArcadeWallBlend.gdshader")
 const IRON_GALLERY := preload(PASSAGES + "09_10_iron_gallery.png")
 const CELLAR_PASSAGE := preload(PASSAGES + "11_12_cellar_repaint.png")
 const CELLAR_PASSAGE_LEFT_BLEED := 48
+const ABYSS_LOOP_GALLERY := preload(PASSAGES + "12_09_loop_gallery.png")
 const THEATRE_EXTERIOR := preload(PASSAGES + "05_06_theatre_exterior.png")
 const THEATRE_RAIN_MASK := preload(PASSAGES + "05_06_theatre_rain_mask.svg")
 const THEATRE_HALL := preload(DETAILS + "theatre_hall.png")
-const THEATRE_SPECTATORS := preload(DETAILS + "theatre_spectators.png")
+const THEATRE_SPECTATOR_POSES := preload(DETAILS + "theatre_spectator_poses.png")
+const TheatreSpectatorPositions = preload("res://scripts/descent/TheatreSpectatorPositions.gd")
 const THEATRE_STAGE_BACKDROP := preload(ART + "06/far.png")
 const THEATRE_CURTAIN := preload("res://scripts/descent/TheatreCurtain.gdshader")
 const ANATOMY_THEATRE_PROPS := preload("res://scenes/levels/AnatomyTheatreProps.tscn")
@@ -89,6 +93,9 @@ var ash_time := 0.0
 var ambient_light: ShaderMaterial
 var theatre_exterior: Sprite2D
 var theatre_curtain: ShaderMaterial
+var _broken_arcade: Sprite2D
+var _arcade_end_wall: Sprite2D
+var _treasury_pier: Sprite2D
 var _anatomy_props: AnatomyTheatreProps
 var _rain_materials: Array[ShaderMaterial] = []
 var _rain_time := 0.0
@@ -125,7 +132,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             theatre_curtain.shader = THEATRE_CURTAIN
             theatre_curtain.set_shader_parameter("stage_backdrop", THEATRE_STAGE_BACKDROP)
             _sprite(THEATRE_HALL, room_origin, -8).material = theatre_curtain
-            _sprite(THEATRE_SPECTATORS, room_origin, -8).material = null
+            _add_theatre_spectators(room_origin)
             continue
         var sample_origin := BLEED
         var back_path := ART + art + "/far.png"
@@ -219,9 +226,10 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                         # This post stands at the front of the left seating bank.
                         prop.y += 28.0
                     prop.x = clampf(prop.x, -18.0, room_width - texture.get_width() + 18.0)
-                _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
+                var foreground := _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
+                if art == "03":
+                    _treasury_pier = foreground
         if art == "12":
-            _add_anatomy_right_aisle(room_origin, floor_light)
             _anatomy_props = ANATOMY_THEATRE_PROPS.instantiate() as AnatomyTheatreProps
             _anatomy_props.position = room_origin
             add_child(_anatomy_props)
@@ -233,6 +241,17 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             # The repaint includes the aisle and matches the lighting baked into both joins.
             var cloister: Texture2D = load(PASSAGES + "01_02_cloister.png")
             _sprite(cloister, Vector2(passage["x"], 0), -7).material = null
+            continue
+        if id == Layout.BROKEN_ARCADE:
+            # The arcade painting already carries its floor through the joins.
+            var bleed := (BROKEN_ARCADE.get_width() - Layout.PASSAGE_WIDTH) / 2.0
+            _broken_arcade = _sprite(BROKEN_ARCADE, Vector2(passage["x"] - bleed, 0), -7)
+            _broken_arcade.material = floor_light
+            var wall_x := Layout.TREASURY_START_X - Layout.PASSAGE_DOOR_THICKNESS / 2.0
+            _arcade_end_wall = _sprite(ARCADE_END_WALL, Vector2(wall_x, 0), 5)
+            var wall_blend := ShaderMaterial.new()
+            wall_blend.shader = ARCADE_WALL_BLEND
+            _arcade_end_wall.material = wall_blend
             continue
         if id == "03_04":
             var gallery_origin := Vector2(passage["x"] - SIDE_GALLERY_LEFT_BLEED, 0)
@@ -248,6 +267,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             _add_theatre_entrance(floor_light)
             continue
         var passage_floor: int = passage["floor"]
+        if id == Layout.ABYSS_LOOP_PASSAGE:
+            var bleed := (ABYSS_LOOP_GALLERY.get_width() - Layout.ABYSS_LOOP_PASSAGE_WIDTH) / 2
+            var origin := Vector2(passage["x"] - bleed, passage_floor - Layout.FLOOR)
+            _sprite(ABYSS_LOOP_GALLERY, origin, -7)
+            _sprite(ABYSS_LOOP_GALLERY, origin - Vector2(Layout.ABYSS_LOOP_LENGTH, 0), -7)
+            continue
         if id == "09_10":
             # Keep the dust and tile joints continuous across the wall painting and both room joins.
             var bleed := (IRON_GALLERY.get_width() - Layout.PASSAGE_WIDTH) / 2.0
@@ -259,19 +284,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             _sprite(CELLAR_PASSAGE, Vector2(passage["x"] - CELLAR_PASSAGE_LEFT_BLEED,
                 passage_floor - Layout.FLOOR), -7)
             continue
-        var texture: Texture2D
-        match id:
-            Layout.BROKEN_ARCADE:
-                texture = BROKEN_ARCADE
-            _:
-                texture = load(PASSAGES + id + ".png")
+        var texture: Texture2D = load(PASSAGES + id + ".png")
         var inset := (texture.get_width() - Layout.PASSAGE_WIDTH) / 2.0
         var passage_art := _sprite(texture, Vector2(passage["x"] - inset, passage_floor - Layout.FLOOR), -7)
         _set_sprite_region(passage_art, Rect2(Vector2.ZERO, texture.get_size()))
         passage_art.material = lower_floor_light
-        # The broken arcade already carries its floor through the room joins.
-        if id != Layout.BROKEN_ARCADE:
-            _replace_ground(passage_art, id)
+        _replace_ground(passage_art, id)
     _add_route_scenery(data)
     if data["section"] in ["abyss", "S3", "return", "S4"]:
         var fixtures := Fixtures.new()
@@ -304,6 +322,28 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     _update_shaft_wall()
 
 
+func _add_theatre_spectators(origin: Vector2) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 63
+    var positions := TheatreSpectatorPositions.POSITIONS
+    for index in positions.size():
+        var sprite := _sprite(THEATRE_SPECTATOR_POSES, origin + Vector2(positions[index]), -8)
+        sprite.material = null
+        sprite.hframes = 4
+        sprite.vframes = positions.size()
+        var resting_frame := index * sprite.hframes
+        sprite.frame = resting_frame
+
+        # Alternate between two small leans and a nod, with longer rests between gestures.
+        var first_lean := rng.randi_range(1, 2)
+        var idle := sprite.create_tween().set_loops()
+        for pose: int in [first_lean, 3, 3 - first_lean]:
+            idle.tween_interval(rng.randf_range(2.0, 8.0))
+            idle.tween_callback(sprite.set_frame.bind(resting_frame + pose))
+            idle.tween_interval(rng.randf_range(0.25, 0.55))
+            idle.tween_callback(sprite.set_frame.bind(resting_frame))
+
+
 func _add_theatre_entrance(floor_light: ShaderMaterial) -> void:
     # The facade covers the interior until the player enters from the street.
     theatre_exterior = _sprite(THEATRE_EXTERIOR, Vector2(Layout.THEATRE_EXTERIOR_X, 0), 3)
@@ -325,6 +365,14 @@ func _make_rain_light(floor_light: ShaderMaterial, street: bool) -> ShaderMateri
 func show_theatre_exterior(outside: bool) -> void:
     if theatre_exterior:
         theatre_exterior.visible = outside
+
+
+func show_treasury_approach(visible_from_arcade: bool) -> void:
+    if _arcade_end_wall:
+        _broken_arcade.visible = visible_from_arcade
+        _arcade_end_wall.visible = visible_from_arcade
+    if _treasury_pier:
+        _treasury_pier.visible = not visible_from_arcade
 
 
 func set_theatre_curtain_open(curtain_open: bool, animate := true) -> void:
@@ -409,26 +457,6 @@ func _add_route_scenery(data: Dictionary) -> void:
 func _add_threshold(route: Dictionary, texture: Texture2D, depth: int) -> void:
     var foot := Vector2(route["x"], route["floor"])
     _sprite(texture, foot - Vector2(texture.get_width() / 2.0, texture.get_height()), depth)
-
-
-func _add_anatomy_right_aisle(room_origin: Vector2, floor_light: ShaderMaterial) -> void:
-    var aisle := Polygon2D.new()
-    aisle.position = room_origin
-    aisle.z_index = -7
-    aisle.texture = preload(GROUND + "12.png")
-    aisle.material = floor_light
-    # Keep the aisle in front of the cabinets and follow the foot of the seating bank.
-    var right := float(Layout.ANATOMY_WIDTH)
-    aisle.polygon = PackedVector2Array([Vector2(593, 268), Vector2(right, 268), Vector2(right, 360),
-        Vector2(444, 360), Vector2(532, 334), Vector2(576, 316), Vector2(581, 303)])
-    var samples := PackedVector2Array()
-    for point in aisle.polygon:
-        samples.append(point - Vector2(188, 224))
-    aisle.uv = samples
-    var violet := Color("#745775")
-    aisle.vertex_colors = PackedColorArray([violet, violet, violet, Color(violet, 0.0),
-        Color(violet, 0.24), Color(violet, 0.73), violet])
-    add_child(aisle)
 
 
 func _add_anatomy_cellar(room_origin: Vector2, floor_light: ShaderMaterial) -> void:

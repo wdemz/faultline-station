@@ -1,6 +1,6 @@
 """Compose the walk-through backgrounds connecting the chapter rooms."""
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from build_descent_art import ASSETS, FLOOR, METAL, MID, WARM, Art
 
@@ -269,6 +269,65 @@ def passage(pair, realm, variant, grade_left, grade_right, seed):
     finish(art, pair, views, (grade_left, grade_right))
 
 
+def loop_gallery():
+    """Paint the cellar's storage passage as it opens into the gambling hall."""
+    blend = EDGE_BLEND
+    width, rise = 832 + 2 * blend, 360
+    art = Art("abyss", 67, (width, rise), 3)
+    with Image.open(ASSETS / "details" / "shaft_lower.png") as shaft:
+        wall = shaft.convert("RGBA").crop((38, 190, 38 + width, 444))
+    art.image.paste(wall)
+    art.box(0, 246, width, 8, 3)
+    art.box(0, 246, width, 2, 5)
+    with Image.open(ASSETS / "ground" / "11.png") as stone:
+        floor = stone.convert("RGB").crop((24, 30, 24 + width, 136))
+    floor = ImageEnhance.Color(floor).enhance(0.55)
+    floor = ImageEnhance.Brightness(floor).enhance(0.76)
+    art.image.paste(floor, (0, 254))
+
+    # Cut the stone surround from the cellar arcade. Keep the original chips
+    # and mortar lines at the same scale as the adjoining rooms.
+    with Image.open(OUTPUT / "11_12_cellar_repaint.png") as source:
+        niche = source.crop((94, 10, 284, 259)).convert("RGBA")
+    outline = Image.new("L", niche.size)
+    ImageDraw.Draw(outline).polygon([
+        (0, 248), (0, 119), (8, 89), (25, 60), (52, 31), (73, 13),
+        (96, 0), (117, 12), (144, 35), (166, 63), (182, 95), (188, 122), (189, 248),
+    ], fill=255)
+    niche.putalpha(outline)
+    art.image.alpha_composite(niche, (132 + blend, 3))
+    far_niche = ImageOps.mirror(niche).resize((143, 218), Image.Resampling.NEAREST)
+    art.image.alpha_composite(far_niche, (564 + blend, 34))
+    arcade(art, 347 + blend, 13, 166, 251, 15, 7, 2, "grille")
+    for x in (112 + blend, 323 + blend, 524 + blend, 713 + blend):
+        art.column(x, 3, 256, 16, dark=1)
+        art.box(x - 3, 246, 22, 6, 4)
+        art.box(x - 3, 246, 22, 1, 6)
+    art.box(0, 0, width, 8, 2)
+    art.box(0, 8, width, 3, 5)
+    art.box(0, 11, width, 3, 3)
+
+    for x, size in ((189 + blend, (73, 68)), (603 + blend, (58, 54))):
+        y = 254 - size[1]
+        art.ellipse((x - 10, 248, x + size[0] + 9, 261), 2)
+        crates = TOWN["crates"].resize(size, Image.Resampling.NEAREST)
+        crates = ImageEnhance.Brightness(crates).enhance(0.74)
+        art.image.alpha_composite(crates, (x, y))
+    for x, y, cool in ((104 + blend, 144, True), (430 + blend, 151, False), (741 + blend, 141, False)):
+        warm = 22 if cool else 19
+        art.ray(x, y + 9, (x + 8, 291), warm, 45, 0.10)
+        art.glow(x + 8, 290, warm, 79, 0.25)
+        art.lamp(x, y, chain=y - 12, cool=cool)
+    worn_stone(art, 5, [(144 + blend, 67, 2), (325 + blend, 167, 1),
+                        (671 + blend, 44, 2), (729 + blend, 223, 1)])
+
+    # The feather lies over the adjacent rooms and is opaque at their actual edges.
+    alpha = Image.new("L", (width, 1))
+    alpha.putdata([round(255 * smoothstep(min(x, width - 1 - x) / blend)) for x in range(width)])
+    art.image.putalpha(alpha.resize(art.image.size, Image.Resampling.NEAREST))
+    art.image.save(OUTPUT / "12_09_loop_gallery.png", optimize=True)
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
     for index, spec in enumerate((
@@ -283,3 +342,4 @@ if __name__ == "__main__":
         ("11_12", "abyss", "vault", 6, 14),
     )):
         passage(*spec, seed=index + 31)
+    loop_gallery()

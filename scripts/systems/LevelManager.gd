@@ -21,15 +21,21 @@ func load_progress(progress: Dictionary) -> Error:
     var level_id: Variant = progress.get("level")
     if level_id is not String:
         return ERR_FILE_CORRUPT
+    var state := progress.duplicate(true)
     var scene_path := Descent.SCENE
     if level_id == Descent.ID:
-        scene_path = Descent.SCENE_PATHS.get(progress.get("section"), scene_path)
+        if state.get("section", "B1") == "B1":
+            state["section"] = Descent.BELFRY
+            state.erase("position")
+            state.erase("checkpoint")
+            state.erase("entry")
+        scene_path = Descent.SCENE_PATHS.get(state.get("section"), scene_path)
     else:
         var level := Config.read(Constants.LEVEL)
         if level_id != level["id"]:
             return ERR_FILE_CORRUPT
         scene_path = level["tilemap"]
-    pending_progress = progress.duplicate(true)
+    pending_progress = state
     var result := get_tree().change_scene_to_file(scene_path)
     if result == OK:
         get_tree().paused = false

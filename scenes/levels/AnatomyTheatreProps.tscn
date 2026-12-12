@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/skeleton.png" id="1"]
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/surgical_lamp.png" id="2"]
@@ -10,6 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/descent/anatomy_theatre/right_veiled_spectator.png" id="8"]
 [ext_resource type="Texture2D" path="res://assets/descent/cutouts/12_middle.png" id="9"]
 [ext_resource type="Script" path="res://scripts/descent/AnatomyTheatreProps.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/descent/AnatomyWisps.gd" id="11"]
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.5, 1)
@@ -72,12 +73,22 @@ position = Vector2(134, 169)
 texture = ExtResource("5")
 centered = false
 
+[node name="EyeWisp" type="Node2D" parent="LeftPlumSpectator"]
+position = Vector2(33, 10)
+script = ExtResource("11")
+glow = SubResource("Texture_shadow")
+
 [node name="LeftMossSpectator" type="Sprite2D" parent="."]
 modulate = Color(0.84, 0.78, 0.82, 1)
 z_index = -5
 position = Vector2(107, 191)
 texture = ExtResource("6")
 centered = false
+
+[node name="EyeWisp" type="Node2D" parent="LeftMossSpectator"]
+position = Vector2(30, 10)
+script = ExtResource("11")
+glow = SubResource("Texture_shadow")
 
 [node name="RightVeiledSpectator" type="Sprite2D" parent="."]
 modulate = Color(0.78, 0.74, 0.89, 0.85)
@@ -86,6 +97,11 @@ position = Vector2(602, 149)
 texture = ExtResource("8")
 centered = false
 
+[node name="EyeWisp" type="Node2D" parent="RightVeiledSpectator"]
+position = Vector2(7, 12)
+script = ExtResource("11")
+glow = SubResource("Texture_shadow")
+
 [node name="RightHoodedSpectator" type="Sprite2D" parent="."]
 modulate = Color(0.82, 0.75, 0.86, 1)
 z_index = -5
@@ -93,12 +109,22 @@ position = Vector2(490, 190)
 texture = ExtResource("7")
 centered = false
 
+[node name="EyeWisp" type="Node2D" parent="RightHoodedSpectator"]
+position = Vector2(6, 11)
+script = ExtResource("11")
+glow = SubResource("Texture_shadow")
+
 [node name="StandingSpectator" type="Sprite2D" parent="."]
 modulate = Color(0.85, 0.78, 0.88, 1)
 z_index = -5
 position = Vector2(187, 207)
 texture = ExtResource("4")
 centered = false
+
+[node name="EyeWisp" type="Node2D" parent="StandingSpectator"]
+position = Vector2(26, 9)
+script = ExtResource("11")
+glow = SubResource("Texture_shadow")
 
 [node name="SurgicalLightCone" type="Polygon2D" parent="."]
 z_index = -4

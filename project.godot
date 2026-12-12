@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Faultline Station"
-run/main_scene="res://scenes/levels/Descent.tscn"
+run/main_scene="res://scenes/levels/SkyBelfry.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]

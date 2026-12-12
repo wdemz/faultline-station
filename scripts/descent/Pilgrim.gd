@@ -16,6 +16,8 @@ var _compression := 0.0
 
 func _ready() -> void:
     _feet_y = actor.body_half_height()
+    # Squash and stretch is animated at render rate in local space.
+    physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
     position.y = -1.0
     var falloff := Gradient.new()
     falloff.offsets = PackedFloat32Array([0.0, 0.36, 1.0])
@@ -53,6 +55,7 @@ func _physics_process(delta: float) -> void:
             var impact := smoothstep(135.0, 390.0, _fall_speed)
             _compression = lerpf(0.045, 0.115, impact)
             _dust.global_position = (feet + Vector2(2.0 * actor.facing, -1.0)).round()
+            _dust.reset_physics_interpolation()
             _dust.amount = roundi(lerpf(3.0, 7.0, impact))
             _dust.restart()
         _fall_speed = 0.0
@@ -62,7 +65,7 @@ func _physics_process(delta: float) -> void:
 
 func _place_shadow(feet: Vector2, grounded: bool) -> void:
     var x := feet.x + 2.0 * actor.facing
-    var projected_stair := grounded and actor.ground_motion.is_valid()
+    var projected_stair := actor.following_ground_path
     var floor_y := feet.y if projected_stair else _floor_below(Vector2(x, feet.y), SHADOW_REACH)
     if grounded and absf(floor_y - feet.y) > 3.0:
         # The facing offset can put the shadow past the edge while a boot is on it.

@@ -18,7 +18,7 @@ var attack_left := 0.0
 var hurt_left := 0.0
 var immunity_left := 0.0
 var ground_motion: Callable
-var _on_ground_path := false
+var following_ground_path := false
 
 @onready var visual: Node2D = $Visual
 @onready var slash: Polygon2D = $Slash
@@ -59,10 +59,10 @@ func _physics_process(delta: float) -> void:
     var ability_motion := false
     if hurt_left == 0.0:
         velocity.x = input["x"] * float(tuning["speed"])
-        if input["x"] != 0.0 and not _on_ground_path:
+        if input["x"] != 0.0 and not following_ground_path:
             facing = signf(input["x"])
-        if is_grounded() and input["jump"]:
-            velocity.y = tuning["jump_force"]
+        if input["jump"]:
+            _apply_jump()
         for component in components:
             if component.apply_motion(self, input):
                 ability_motion = true
@@ -70,9 +70,9 @@ func _physics_process(delta: float) -> void:
         if attack_left == 0.0 and Input.is_action_just_pressed("attack"):
             _attack()
     var use_ground_motion: bool = hurt_left == 0.0 and not ability_motion and not input["jump"]
-    _on_ground_path = ground_motion.is_valid() and ground_motion.call(input["x"], delta,
+    following_ground_path = ground_motion.is_valid() and ground_motion.call(input["x"], delta,
         was_grounded, use_ground_motion)
-    if not _on_ground_path:
+    if not following_ground_path:
         var fall_speed := velocity.y
         move_and_slide()
         if not was_grounded and is_on_floor() and fall_speed > 0.0 and floor_impact.has_connections():
@@ -81,6 +81,10 @@ func _physics_process(delta: float) -> void:
                 if contact.get_normal().dot(up_direction) >= cos(floor_max_angle):
                     floor_impact.emit(contact.get_collider(), fall_speed)
     _update_state()
+
+func _apply_jump() -> void:
+    if is_grounded():
+        velocity.y = tuning["jump_force"]
 
 ## Add an ability and resolve motion arbitration in descending priority.
 func _install(id: String) -> void:
@@ -139,7 +143,7 @@ func die() -> void:
 ## Place the player at a safe point and clear transient motion and ability state.
 func respawn(at: Vector2) -> void:
     global_position = at
-    _on_ground_path = false
+    following_ground_path = false
     set_health(int(tuning["max_health"]))
     velocity = Vector2.ZERO
     state = State.IDLE
@@ -159,7 +163,7 @@ func body_half_height() -> float:
 
 
 func is_grounded() -> bool:
-    return _on_ground_path or is_on_floor()
+    return following_ground_path or is_on_floor()
 
 ## Damage interrupts attacks. Ground contact chooses idle or run once actions clear.
 func _update_state() -> void:
@@ -169,7 +173,7 @@ func _update_state() -> void:
         state = State.ATTACK
     elif not is_grounded():
         state = State.JUMP
-    elif not is_zero_approx(velocity.x):
+    elif not is_zero_approx(velocity.x) or (following_ground_path and not is_zero_approx(velocity.y)):
         state = State.RUN
     else:
         state = State.IDLE

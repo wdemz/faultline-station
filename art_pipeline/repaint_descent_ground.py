@@ -1,5 +1,6 @@
 """Paint the playable ground strips from room lighting and hand-set material profiles."""
 
+import json
 from pathlib import Path
 from random import Random
 
@@ -61,11 +62,47 @@ def source_strip(key):
         return source.convert("RGBA").crop((0, offset + STRIP_TOP, source.width, offset + BOTTOM)), 192, width
 
 
-def masonry(draw, width, center, kind, rng):
+def age_marble_tile(draw, bounds, top, bottom, rng):
+    back_left, back_right, front_left, front_right = bounds
+
+    def point(across, depth):
+        back = back_left + (back_right - back_left) * across
+        front = front_left + (front_right - front_left) * across
+        return round(back + (front - back) * depth), round(top + (bottom - top) * depth)
+
+    tone = rng.randrange(118, 136)
+    draw.polygon([point(0.02, 0.06), point(0.98, 0.06), point(0.98, 0.94), point(0.02, 0.94)], fill=tone)
+    for _ in range(rng.randrange(4, 9)):
+        x, y = point(rng.uniform(0.12, 0.84), rng.uniform(0.16, 0.86))
+        shade = tone + rng.choice((-20, -13, 10, 15))
+        draw.line((x, y, x + rng.randrange(2, 8), y), fill=shade)
+
+    if rng.random() < 0.44:
+        entry = rng.choice((0.02, 0.98))
+        inward = 1 if entry < 0.5 else -1
+        depth = rng.uniform(0.18, 0.44)
+        lip = point(entry, depth)
+        elbow = point(entry + inward * 0.11, depth + 0.13)
+        bend = point(entry + inward * 0.24, depth + 0.18)
+        tip = point(entry + inward * 0.34, depth + 0.39)
+        draw.line([(x, y + 1) for x, y in (elbow, bend, tip)], fill=tone + 16)
+        draw.line((lip, elbow, bend, tip), fill=tone - 32)
+        draw.line((bend, point(entry + inward * 0.34, depth + 0.11)), fill=tone - 19)
+
+    if rng.random() < 0.34:
+        edge = rng.uniform(0.15, 0.72)
+        chipped = [point(edge, 0.96), point(edge + 0.05, 0.82),
+                   point(edge + 0.12, 0.87), point(edge + 0.17, 0.96)]
+        draw.polygon(chipped, fill=tone - 19)
+        draw.line(chipped[:3], fill=tone + 14)
+
+
+def masonry(draw, width, center, kind, rng, wear=None):
     # Project staggered courses from the rear of the room toward the camera.
     joints = (0, 8, 18, 30, 45, 64, 87, 115, 149)
     span = {"marble": 78, "tile": 52, "cobbles": 32, "slate": 61, "obsidian": 110}[kind]
     contrast = {"marble": 19, "tile": 24, "cobbles": 34, "slate": 25, "obsidian": 18}[kind]
+    wear_rng = Random(516)
     for course, (y, end) in enumerate(zip(joints, joints[1:])):
         span_back = span * (0.43 + y * 0.0064)
         span_front = span * (0.43 + end * 0.0064)
@@ -86,6 +123,8 @@ def masonry(draw, width, center, kind, rng):
                 x = rng.randrange(a + r, max(a + r + 1, b - 4))
                 draw.line([(x, y + 3), (x + 5, y + 6), (x + 9, min(end - 2, y + 9))],
                           fill=128 + shade + (6 if kind == "marble" else -10))
+            if wear is not None and y >= WALK_Y - STRIP_TOP:
+                age_marble_tile(wear, (a, b, c, d), y, end, wear_rng)
 
 
 def timber(draw, width, height, center, rng):
@@ -125,6 +164,79 @@ def bridge(draw, width, rng):
         draw.line([(x + 5, foot + 18), (x + 7, foot + 28)], fill=83 + shift)
 
 
+def heaven_hall_steps(floor, source, left, width, treads):
+    """Bring the hall's raised colonnade down to the foreground landing."""
+    rng = Random(620)
+    first, last = treads[0], treads[-1]
+    start = first["lip_y"] - STRIP_TOP
+    end = last["lip_y"] + last["rise"] + 7 - STRIP_TOP
+    stone = Image.fromarray(np.uint8(floor)).filter(ImageFilter.GaussianBlur(8))
+    light = np.asarray(stone, dtype=float)[start:end, left:left + width]
+    course = Image.new("L", (width, end - start))
+    pen = ImageDraw.Draw(course)
+    mask = Image.new("L", course.size)
+    edges = ImageDraw.Draw(mask)
+
+    # Each lower tread projects a little farther toward both ends of the hall.
+    back_y, back_left, back_right = 0, first["left"], first["right"]
+    for tread, shift in zip(treads, (19, -12), strict=True):
+        nose = tread["lip_y"] - first["lip_y"]
+        height, near_left, near_right = tread["rise"], tread["left"], tread["right"]
+        tread = [(back_left, back_y), (back_right, back_y), (near_right, nose), (near_left, nose)]
+        pen.polygon(tread, fill=136)
+        edges.polygon(tread, fill=255)
+        # Keep the chiseled joints and chipped nosing of the existing stone fascia.
+        sample_x = left + shift
+        face = source.crop((sample_x + near_left, 313 - STRIP_TOP,
+                            sample_x + near_right + 1, 344 - STRIP_TOP)).convert("L")
+        face = face.resize((near_right - near_left + 1, height), Image.Resampling.NEAREST)
+        face = face.point(lambda value: round(97 + (value - 145) * 0.60))
+        course.paste(face, (near_left, nose))
+        edges.rectangle((near_left, nose, near_right, nose + height - 1), fill=255)
+        pen.line((near_right, nose + 1, near_right, nose + height - 1), fill=87)
+        for _ in range(26 if nose > back_y else 0):
+            x = rng.randrange(back_left + 3, back_right - 6)
+            y = rng.randrange(back_y, nose + 1)
+            shade = course.getpixel((x, y)) + rng.choice((-14, -8, 9))
+            pen.line((x, y, x + rng.randrange(2, 6), y), fill=shade)
+        back_y, back_left, back_right = nose + height, near_left, near_right
+
+    # Let the window colors carry across the new stone and into its contact shadow.
+    original = floor[start:end, left:left + width]
+    silhouette = np.asarray(mask, dtype=float) / 255
+    shadow = Image.new("L", mask.size)
+    shadow.paste(mask, (1, 3))
+    shade = np.asarray(shadow.filter(ImageFilter.GaussianBlur(2)), dtype=float) / 255
+    surface = light * (0.74, 0.66, 0.64) + np.array((32, 48, 55))
+    surface += np.clip(original - light, -15, 15) * 0.34
+    surface += (np.asarray(course, dtype=float)[:, :, None] - 128) * (0.98, 1.02, 1.0)
+    original *= 1 - shade[:, :, None] * 0.32
+    original[:] = original * (1 - silhouette[:, :, None]) + surface * silhouette[:, :, None]
+
+
+def raised_heaven_hall(floor, source, left, width):
+    """Lift the colonnade and its plinths together, leaving the side passage and lower landing in place."""
+    layout_path = ASSETS.parents[1] / "config/heaven_hall_stairs.json"
+    layout = json.loads(layout_path.read_text(encoding="utf-8"))
+    treads = layout["treads"][::-1]
+    crest = treads[0]["lip_y"]
+    top = 132
+    with Image.open(ASSETS / "parallax/01/far.png") as backdrop:
+        painting = backdrop.convert("RGBA").crop((0, 80 + top, backdrop.width, 80 + BOTTOM))
+    canvas = np.array(painting.convert("RGB"), dtype=float)
+    tile_start = STRIP_TOP - top
+    canvas[tile_start:] = floor
+    xx, yy = np.meshgrid(np.arange(painting.width), np.arange(painting.height))
+    height = yy + top
+    lift = ramp((height - top) / (crest - top)) * (1 - ramp((height - crest) / (WALK_Y - crest)))
+    lift *= ramp((left + width - xx) / 38)
+    canvas = canvas[yy + np.rint(lift * layout["painting_lift"]).astype(int), xx]
+    heaven_hall_steps(canvas[tile_start:], source, left, width, treads)
+    result = Image.fromarray(np.uint8(np.rint(canvas))).convert("RGBA")
+    result.putalpha(painting.getchannel("A"))
+    return result
+
+
 def surface(key, config, seed):
     material, base, vanishing, edge = config
     original, left, room_width = source_strip(key)
@@ -134,6 +246,7 @@ def surface(key, config, seed):
     noise = np.random.default_rng(seed)
     pattern = Image.new("L", original.size, 94 if material == "cobbles" else 107)
     pen = ImageDraw.Draw(pattern)
+    wear = Image.new("L", original.size, 128) if key == "01" else None
     if material == "wood":
         timber(pen, width, height, left + room_width * vanishing, rng)
     elif material == "sand":
@@ -144,7 +257,8 @@ def surface(key, config, seed):
     elif material == "bridge":
         bridge(pen, width, rng)
     else:
-        masonry(pen, width, left + room_width * vanishing, material, rng)
+        wear_pen = ImageDraw.Draw(wear) if wear is not None else None
+        masonry(pen, width, left + room_width * vanishing, material, rng, wear_pen)
     for _ in range(width * height // (33 if material == "sand" else 104)):
         x, y = rng.randrange(width), rng.randrange(height)
         shade = pattern.getpixel((x, y)) + rng.choice((-14, -7, 5, 12))
@@ -162,6 +276,14 @@ def surface(key, config, seed):
     vignette = -ramp((yy - WALK_Y - 18) / 62) * (19 if material != "bridge" else 3)
     shade = np.asarray(pattern, dtype=float) - 128 + weather * 5 + vignette
     shade += noise.integers(-3, 4, size=xx.shape)
+    if wear is not None:
+        # Fade the dusty marble into the existing pale stone at the cloister join.
+        worn = ramp((yy - 282) / 14) * ramp((xx - left) / 22) * ramp((left + room_width - xx) / 64)
+        mottling = Image.fromarray(noise.integers(0, 256, (17, 68), dtype=np.uint8))
+        mottling = np.asarray(mottling.resize(original.size, Image.Resampling.BILINEAR), dtype=float)
+        dust = ramp((mottling - 86) / 103) * worn
+        pigment = pigment * (1 - dust[:, :, None] * 0.23) + dust[:, :, None] * (14, 15, 13)
+        shade += (np.asarray(wear, dtype=float) - 128) * worn * 0.88
     paint = np.clip(pigment + shade[:, :, None], 0, 255)
     if isinstance(edge, tuple):
         knots, depth = zip(*edge)
@@ -179,8 +301,11 @@ def surface(key, config, seed):
         output.putalpha(Image.fromarray(np.uint8(np.rint(opacity * 255))))
     else:
         composite = np.asarray(source_rgb) * (1 - opacity[:, :, None]) + paint * opacity[:, :, None]
-        output = Image.fromarray(np.uint8(np.rint(composite))).convert("RGBA")
-        output.putalpha(original.getchannel("A"))
+        if key == "01":
+            output = raised_heaven_hall(composite, source_rgb, left, room_width)
+        else:
+            output = Image.fromarray(np.uint8(np.rint(composite))).convert("RGBA")
+            output.putalpha(original.getchannel("A"))
     output.save(OUTPUT / f"{key}.png", optimize=True)
 
 

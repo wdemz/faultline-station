@@ -17,6 +17,7 @@ var _toolbar_idle := 0.0
 var scenery: Node2D
 var index := 0
 var room_size := Vector2.ZERO
+var room_left := 0.0
 
 
 func _ready() -> void:
@@ -28,9 +29,9 @@ func _process(delta: float) -> void:
     if direction != Vector2.ZERO:
         _toolbar_idle = 0.0
     var half_view := get_viewport_rect().size * 0.5
-    var x_margin := half_view.x if room_size.x > half_view.x * 2.0 else 40.0
+    var x_margin := half_view.x if room_size.x - room_left > half_view.x * 2.0 else 40.0
     var next := camera.position + direction * 210.0 * delta
-    camera.position = next.clamp(Vector2(x_margin, half_view.y),
+    camera.position = next.clamp(Vector2(room_left + x_margin, half_view.y),
         Vector2(room_size.x - x_margin, room_size.y - half_view.y))
     _update_toolbar(delta)
 
@@ -73,16 +74,18 @@ func _show_room() -> void:
                 data["realm"] = realm
                 break
     room_size = Vector2(data["width"], data["height"])
+    room_left = 0.0
     if key == "abyss":
-        room_size.y = Layout.CELLAR_BOTTOM
+        room_left = data["camera_bounds"][0]
+        room_size = Vector2(data["camera_bounds"][2], data["camera_bounds"][3])
+    camera.limit_left = int(room_left) if key == "abyss" else -10000000
     camera.limit_right = int(room_size.x)
     camera.limit_bottom = int(room_size.y)
     camera.position = room_size * 0.5
     if key == "abyss":
-        camera.position = Vector2(Layout.ANATOMY_X + Layout.ANATOMY_WIDTH * 0.5, Layout.CELLAR_BOTTOM * 0.25)
+        camera.position = Vector2(Layout.ANATOMY_X + Layout.ANATOMY_WIDTH * 0.5, Layout.CELLAR_TOP + Layout.FLOOR * 0.5)
     elif key in Layout.CHAPTER:
-        camera.position.x = Layout.ROOM_WIDTH * 0.5 if key == "mortal" else (
-            Layout.ROOM_STRIDE * 3 - Layout.PASSAGE_WIDTH * 0.5)
+        camera.position.x = Layout.ROOM_WIDTH * 0.5
     elif key == "S4":
         camera.position.y = room_size.y - get_viewport_rect().size.y * 0.5
     scenery = Scenery.new()

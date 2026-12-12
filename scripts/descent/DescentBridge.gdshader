@@ -16,7 +16,8 @@ void vertex() {
 	tint = COLOR;
 }
 
-vec4 lit_backdrop(vec4 background, vec2 uv) {
+vec4 lit_backdrop(sampler2D backdrop, vec2 uv) {
+	vec4 background = texture(backdrop, uv);
 	vec4 light = texture(sunbeams, uv);
 	return vec4(mix(background.rgb, light.rgb, light.a * sunlight_opacity), background.a);
 }
@@ -24,14 +25,14 @@ vec4 lit_backdrop(vec4 background, vec2 uv) {
 void fragment() {
 	if (bridge_position.y < deck_top) {
 		vec2 sky_uv = UV + vec2(sky_offset * TEXTURE_PIXEL_SIZE.x, 0.0);
-		COLOR = tint * lit_backdrop(texture(TEXTURE, sky_uv), sky_uv);
+		COLOR = tint * lit_backdrop(TEXTURE, sky_uv);
 	} else if (bridge_position.y >= 340.0) {
 		// Sample the sky under the arch within its clear span. Ease the offset out
 		// toward the stone edges so the underside stays fixed to the bridge deck.
 		float arch_clearance = min(bridge_position.x - 200.0, 640.0 - bridge_position.x);
 		float opening = smoothstep(0.0, 96.0, arch_clearance);
 		vec2 arch_uv = UV + vec2(round(opening * sky_offset) * TEXTURE_PIXEL_SIZE.x, 0.0);
-		COLOR = tint * lit_backdrop(texture(TEXTURE, arch_uv), arch_uv);
+		COLOR = tint * lit_backdrop(TEXTURE, arch_uv);
 	} else {
 		vec2 deck_uv = vec2(UV.x, (bridge_position.y - ground_strip_top) / float(textureSize(deck, 0).y));
 		COLOR = tint * texture(deck, deck_uv);

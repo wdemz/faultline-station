@@ -1,13 +1,13 @@
 extends "res://scripts/levels/Level.gd"
 ## Keep locomotion, combat and checkpoints from the existing platformer.
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
-const Scenery = preload("res://scripts/descent/DescentScenery.gd")
 const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
 const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Sentinel = preload("res://scripts/descent/Sentinel.gd")
 const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
 const AnatomyFloor = preload("res://scripts/descent/AnatomyFloor.gd")
+const HeavenHallStairs = preload("res://scripts/descent/HeavenHallStairs.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
 const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
@@ -21,8 +21,8 @@ const PROFESSIONS_CONFIG := "res://config/descent_professions.json"
 const CHAPTER_LAYOUT_VERSION := 2
 const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
 
-@export var initial_section := "B1"
-var section := "B1"
+@export var initial_section := "S3"
+var section := "S3"
 var entry := ""
 var transferring := false
 var location_label: Label
@@ -33,16 +33,17 @@ var nearby_route: Dictionary = {}
 var _displayed_room := ""
 var profession_id := ""
 var _professions: Dictionary = {}
-var _passage_barrier_x := 0
-var _scenery: Scenery
+var _passage_barriers: Array[int] = []
+var _scenery: Node2D
 var _workshop: WorkshopPuzzle
 var _anatomy_floor: AnatomyFloor
 var _anatomy_hint: Label
+var _hall_stairs: HeavenHallStairs
 
 
 func _level_data() -> Dictionary:
     var stored: Variant = progress.get("section", initial_section)
-    section = stored if stored in Layout.ROOMS else "B1"
+    section = stored if stored in Layout.ROOMS else initial_section
     var arrival: Variant = progress.get("entry", "")
     entry = arrival if arrival is String else ""
     if stored in ["B2", "E1", "E2", "E3"]:
@@ -53,7 +54,7 @@ func _level_data() -> Dictionary:
     if section == "mortal":
         _migrate_workshop_progress()
     var layout := Layout.build(section, entry)
-    _passage_barrier_x = layout["passage_barrier_x"]
+    _passage_barriers = layout["passage_barriers"]
     var saved_layout: int = int(progress.get("chapter_layout", 0))
     if section in Layout.CHAPTER and saved_layout == 0:
         _restore_old_chapter_position()
@@ -118,17 +119,20 @@ func _ready() -> void:
     player.camera.position_smoothing_enabled = true
     player.camera.position_smoothing_speed = 10.0
     player.camera.reset_smoothing()
-    if _passage_barrier_x > 0:
-        _add_passage_barrier(_passage_barrier_x)
+    for barrier in _passage_barriers:
+        _add_passage_barrier(barrier)
     if data["spiral"] or section in ["S3", "return"]:
         player.floor_snap_length = 5.0
-    _scenery = Scenery.new()
-    add_child(_scenery)
-    _scenery.build(data, player.camera, player)
+    _build_scenery()
+    if section == "heaven":
+        _hall_stairs = HeavenHallStairs.new()
+        _hall_stairs.name = "HeavenHallStairs"
+        $Terrain.add_child(_hall_stairs)
+        var saved_tier: Variant = progress.get("heaven_hall_tier", 0)
+        _hall_stairs.build(player, int(saved_tier) if saved_tier is float or saved_tier is int else 0)
     if section == "mortal":
         _scenery.set_theatre_curtain_open(progress.get("theatre_curtain_open") == true, false)
-    if _passage_barrier_x > 0:
-        _update_passage_camera()
+    _update_passage_camera()
     for shape in player.visual.get_children():
         shape.hide()
     var sprite := Pilgrim.new()
@@ -158,15 +162,24 @@ func _ready() -> void:
         player.camera.reset_smoothing()
         player.camera.force_update_scroll()
     if progress.erase("room_arrival"):
-        if (section in ["heaven", "abyss"] or (section == Layout.WORKSHOP and entry == "clinic")
+        if (section == "abyss" or (section == Layout.WORKSHOP and entry == "clinic")
                 or (section == Layout.THEATRE_BACKSTAGE and entry == "right")
                 or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
         _reveal_room(_room_cover(1.0, section, player.global_position))
 
 
+func _build_scenery() -> void:
+    # Sky Belfry supplies its own scenery and can skip the chapter's artwork.
+    _scenery = load("res://scripts/descent/DescentScenery.gd").new()
+    add_child(_scenery)
+    _scenery.build(data, player.camera, player)
+
+
 func _physics_process(delta: float) -> void:
     super._physics_process(delta)
+    if _anatomy_floor and player.health > 0 and _is_on_abyss_lower_floor(player.position):
+        _wrap_abyss_position()
     if _anatomy_floor and player.health > 0 and _standing_on_floor(Layout.FLOOR):
         var local_x: float = player.position.x - Layout.ANATOMY_SLAB.position.x
         if _anatomy_floor.break_underfoot(local_x, player.body_half_width()):
@@ -175,8 +188,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-    if _passage_barrier_x > 0:
-        _update_passage_camera()
+    _update_passage_camera()
     if _anatomy_floor:
         _update_anatomy_camera()
         var slab := Layout.ANATOMY_SLAB.get_center()
@@ -190,12 +202,13 @@ func _process(_delta: float) -> void:
         _show_room_name(room)
     var closest: Dictionary = {}
     var distance_squared := Layout.GATE_REACH * Layout.GATE_REACH
+    var player_segment := _passage_segment(player.position.x)
     for route: Dictionary in data["routes"]:
         if route["hint"].is_empty():
             continue
         if route.get("theatre_curtain", false) and not _standing_on_floor(Layout.FLOOR):
             continue
-        if route.has("arrival") and (route["x"] < _passage_barrier_x) != (player.position.x < _passage_barrier_x):
+        if route.has("arrival") and _passage_segment(route["x"]) != player_segment:
             continue
         var to_gate: float = player.position.distance_squared_to(Vector2(route["x"], route["floor"] - Layout.CHECKPOINT_HEIGHT))
         var route_reach: float = route.get("reach", Layout.GATE_REACH)
@@ -223,10 +236,28 @@ func _is_on_abyss_lower_floor(at: Vector2) -> bool:
     return at.y > Layout.FLOOR + 22 and progress.get(ANATOMY_FLOOR_BROKEN) == true
 
 
+func _wrap_abyss_position() -> void:
+    var x: float = player.position.x
+    if x >= Layout.ABYSS_LOOP_START and x < Layout.ABYSS_LOOP_END:
+        return
+    var camera: Camera2D = player.camera
+    var screen_center := camera.get_screen_center_position()
+    player.position.x = Layout.abyss_loop_x(x)
+    player.reset_physics_interpolation()
+
+    # Both copies show the same corridor here. Shift the camera's smoothed center
+    # by the same distance so its current lead or lag survives the wrap.
+    var follow_position := camera.position
+    camera.position.x = screen_center.x - x
+    camera.reset_smoothing()
+    camera.position = follow_position
+
+
 func _update_anatomy_camera() -> void:
     var camera: Camera2D = player.camera
     var lower_floor := _is_on_abyss_lower_floor(player.position)
-    camera.limit_left = 0 if lower_floor else Layout.ANATOMY_X
+    camera.limit_left = -Layout.ABYSS_LOOP_PASSAGE_WIDTH if lower_floor else Layout.ANATOMY_X
+    camera.limit_right = Layout.ABYSS_LOOP_LENGTH if lower_floor else Layout.ABYSS_ROOM_END
     camera.limit_bottom = Layout.CELLAR_BOTTOM if lower_floor else int(data["height"])
     # Let the camera finish following the drop before holding the lower floor in frame.
     var screen_top := camera.get_screen_center_position().y - get_viewport_rect().size.y * 0.5
@@ -258,7 +289,7 @@ func _on_workshop_glass_broken() -> void:
 func _add_passage_barrier(x: int) -> void:
     var height: float = data["height"] + Layout.FLOOR
     var barrier := StaticBody2D.new()
-    barrier.name = "PassageDoorBarrier"
+    barrier.name = "PassageDoorBarrier%d" % x
     barrier.collision_layer = Constants.GROUND
     barrier.collision_mask = 0
     barrier.position = Vector2(x, Layout.FLOOR - height * 0.5)
@@ -274,31 +305,45 @@ func _saved_position(raw: Variant) -> Vector2:
     var at := super._saved_position(raw)
     if section == "abyss":
         if _is_on_abyss_lower_floor(at):
+            at.x = Layout.abyss_loop_x(at.x)
             at.y = minf(at.y, Layout.CELLAR_FLOOR - player.body_half_height())
-        elif at.x < Layout.ANATOMY_X or at.y >= float(data["height"]):
+        elif at.x < Layout.ANATOMY_X or at.x >= Layout.ABYSS_ROOM_END or at.y >= float(data["height"]):
             return _checkpoint_position()
-    if _passage_barrier_x <= 0:
-        return at
     var clearance: float = Layout.PASSAGE_DOOR_THICKNESS * 0.5 + player.body_half_width() + 1.0
-    var distance := at.x - _passage_barrier_x
-    if absf(distance) < clearance:
-        at.x = _passage_barrier_x + (1.0 if distance >= 0.0 else -1.0) * clearance
+    for barrier in _passage_barriers:
+        var distance := at.x - barrier
+        if absf(distance) < clearance:
+            at.x = barrier + (1.0 if distance >= 0.0 else -1.0) * clearance
     return at
 
 
+func _passage_segment(x: float) -> int:
+    for index in _passage_barriers.size():
+        if x < _passage_barriers[index]:
+            return index
+    return _passage_barriers.size()
+
+
 func _update_passage_camera() -> void:
+    if _passage_barriers.is_empty():
+        return
     var camera: Camera2D = player.camera
     var bounds: Array = data["camera_bounds"]
-    var before_door: bool = player.position.x < _passage_barrier_x
-    var left: int = bounds[0] if before_door else _passage_barrier_x
-    var right: int = bounds[2]
-    if before_door:
-        right = Layout.THEATRE_EXTERIOR_CAMERA_RIGHT if section == "mortal" else _passage_barrier_x
+    var segment := _passage_segment(player.position.x)
+    var left: int = bounds[0] if segment == 0 else _passage_barriers[segment - 1]
+    var right: int = bounds[2] if segment == _passage_barriers.size() else _passage_barriers[segment]
+    if segment == 0:
+        match section:
+            "heaven":
+                right = Layout.ARCADE_CAMERA_RIGHT
+            "mortal":
+                right = Layout.THEATRE_EXTERIOR_CAMERA_RIGHT
     if camera.limit_left == left and camera.limit_right == right:
         return
     camera.limit_left = left
     camera.limit_right = right
-    _scenery.show_theatre_exterior(before_door)
+    _scenery.show_theatre_exterior(segment == 0)
+    _scenery.show_treasury_approach(segment == 0)
     camera.reset_smoothing()
     camera.force_update_scroll()
 
@@ -387,8 +432,7 @@ func _travel(route: Dictionary) -> void:
             player.camera.force_update_scroll()
         else:
             _update_passage_camera()
-        if section in ["mortal", "abyss"]:
-            cover.material.set_shader_parameter("threshold", _room_cover_focus(player.global_position))
+        cover.material.set_shader_parameter("threshold", _room_cover_focus(player.global_position))
         await _reveal_room(cover).finished
         transferring = false
         return
@@ -444,6 +488,10 @@ func _snapshot() -> Dictionary:
     state["entry"] = entry
     state["chapter_layout"] = CHAPTER_LAYOUT_VERSION
     state["profession_id"] = profession_id
+    if _hall_stairs and _hall_stairs.tier > 0:
+        state["heaven_hall_tier"] = _hall_stairs.tier
+    else:
+        state.erase("heaven_hall_tier")
     return state
 
 
@@ -466,8 +514,12 @@ func save_slot() -> String:
 
 
 func current_room() -> String:
-    if section == "abyss" and player.position.x >= Layout.ANATOMY_X:
-        return Layout.ANATOMY_CELLAR if _is_on_abyss_lower_floor(player.position) else "12"
+    if section == "abyss":
+        var x: float = player.position.x
+        if x < 0.0 or x >= Layout.ABYSS_ROOM_END:
+            return Layout.ABYSS_LOOP_PASSAGE
+        if x >= Layout.ANATOMY_X:
+            return Layout.ANATOMY_CELLAR if _is_on_abyss_lower_floor(player.position) else "12"
     if section == Layout.WORKSHOP:
         return "07"
     if section == Layout.CLINIC:
