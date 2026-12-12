@@ -16,7 +16,7 @@ var _surfaces: Array[Rect2] = []
 
 func build(player: Player, saved_tier: int) -> void:
     _player = player
-    _surfaces.append(Rect2(0, Layout.FLOOR, Layout.ROOM_WIDTH, 0))
+    _surfaces.append(Rect2(0, Layout.HEAVEN_HALL_FLOOR, Layout.ROOM_WIDTH, 0))
     for tread: Dictionary in PROFILE.data["treads"]:
         var surface := Rect2(tread["left"], tread["walk_y"], tread["right"] - tread["left"], 0)
         _surfaces.append(surface)

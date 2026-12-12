@@ -1,0 +1,124 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/cistern.glb" id="1_leak6"]
+
+[sub_resource type="Environment" id="Environment_671wq"]
+resource_name = "CisternEnv"
+background_mode = 1
+background_color = Color(0.02, 0.02, 0.022, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.52, 0.48, 0.42, 1)
+ambient_light_energy = 0.95
+tonemap_mode = 3
+tonemap_exposure = 1.85
+tonemap_white = 2.0
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 2.4
+ssao_power = 1.6
+ssao_detail = 0.7
+glow_enabled = true
+glow_intensity = 0.55
+glow_bloom = 0.1
+glow_hdr_threshold = 1.15
+fog_enabled = true
+fog_light_color = Color(0.8, 0.7, 0.54, 1)
+fog_light_energy = 0.9
+fog_sun_scatter = 0.45
+fog_aerial_perspective = 0.35
+fog_sky_affect = 0.15
+adjustment_enabled = true
+adjustment_contrast = 1.04
+adjustment_saturation = 0.88
+
+[sub_resource type="Shader" id="Shader_8iouf"]
+code = "
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float strength : hint_range(0.0, 1.5) = 0.55;
+uniform float radius : hint_range(0.2, 1.5) = 0.72;
+uniform vec3 tint : source_color = vec3(1.02, 0.99, 0.94);
+void fragment() {
+	vec3 c = textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
+	vec2 d = (SCREEN_UV - 0.5) * vec2(1.55, 1.0);
+	float v = smoothstep(radius, radius * 0.35, length(d));
+	c *= mix(1.0 - strength, 1.0, v);
+	COLOR = vec4(c * tint, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5foey"]
+shader = SubResource("Shader_8iouf")
+shader_parameter/strength = 0.55
+shader_parameter/radius = null
+shader_parameter/tint = null
+
+[node name="CisternHall" type="Node3D" unique_id=2108317189]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=927081793]
+environment = SubResource("Environment_671wq")
+
+[node name="PreviewCamera" type="Camera3D" parent="." unique_id=990854106]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5446, 16)
+current = true
+fov = 30.214
+far = 90.0
+
+[node name="KeyWindowLight" type="DirectionalLight3D" parent="." unique_id=1975366320]
+transform = Transform3D(-0.77122295, 0.3685266, -0.5190407, 0, 0.8153773, 0.57892996, 0.6365651, 0.44648406, -0.6288377, 0, 0, 0)
+light_color = Color(1, 0.9137255, 0.8117647, 1)
+light_energy = 1.85
+light_specular = 0.25
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.4
+shadow_blur = 1.2
+directional_shadow_max_distance = 30.0
+
+[node name="Shaft_shaft_a" type="SpotLight3D" parent="." unique_id=1352191721]
+transform = Transform3D(-0.7434789, 0.5062157, -0.43701798, 0, 0.6534757, 0.75694746, 0.66875935, 0.5627745, -0.4858454, -3.199, 3.166, 8.6)
+light_color = Color(1, 0.8627451, 0.65882355, 1)
+light_energy = 1.1
+light_specular = 0.0
+spot_range = 16.0
+spot_attenuation = 1.5
+spot_angle = 44.0
+spot_angle_attenuation = 1.9
+
+[node name="Shaft_shaft_b" type="SpotLight3D" parent="." unique_id=482601794]
+transform = Transform3D(-0.81579536, 0.25039288, -0.5213265, 0, 0.9014177, 0.4329505, 0.57834065, 0.353199, -0.73537236, -3.77, 3.347, 6.6)
+light_color = Color(1, 0.84313726, 0.627451, 1)
+light_energy = 0.902
+light_specular = 0.0
+spot_range = 15.0
+spot_attenuation = 1.5
+spot_angle = 44.0
+spot_angle_attenuation = 1.9
+
+[node name="Shaft_shaft_c" type="SpotLight3D" parent="." unique_id=1890936332]
+transform = Transform3D(0.567631, 0.35194743, -0.7442634, 0, 0.9040188, 0.42749262, 0.8232831, -0.24265806, 0.5131491, -1.971, 2.216, 11.6)
+light_color = Color(1, 0.8862745, 0.72156864, 1)
+light_energy = 0.704
+light_specular = 0.0
+spot_range = 14.0
+spot_attenuation = 1.5
+spot_angle = 44.0
+spot_angle_attenuation = 1.9
+
+[node name="Lamp_back_glow" type="OmniLight3D" parent="." unique_id=1410670972]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.09, 2.106, 0.05)
+light_color = Color(1, 0.8117647, 0.5882353, 1)
+light_energy = 2.2
+omni_attenuation = 1.4
+
+[node name="CisternGeometry" type="Node3D" parent="." unique_id=746553321 instance=ExtResource("1_leak6")]
+
+[node name="Post" type="CanvasLayer" parent="." unique_id=549082489]
+layer = 10
+
+[node name="Vignette" type="ColorRect" parent="Post" unique_id=1055724881]
+material = SubResource("ShaderMaterial_5foey")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2

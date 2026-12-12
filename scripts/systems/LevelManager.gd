@@ -29,6 +29,7 @@ func load_progress(progress: Dictionary) -> Error:
             state.erase("position")
             state.erase("checkpoint")
             state.erase("entry")
+        _migrate_heaven_hall(state)
         scene_path = Descent.SCENE_PATHS.get(state.get("section"), scene_path)
     else:
         var level := Config.read(Constants.LEVEL)
@@ -42,6 +43,19 @@ func load_progress(progress: Dictionary) -> Error:
     else:
         pending_progress.clear()
     return result
+
+func _migrate_heaven_hall(state: Dictionary) -> void:
+    if state.get("section") != "heaven" or int(state.get("chapter_layout", 0)) >= Descent.HEAVEN_HALL_LAYOUT_VERSION:
+        return
+    var at: Variant = state.get("position")
+    if at is Array and at.size() == 2 and (at[0] is float or at[0] is int):
+        if at[0] < 0.0 or at[0] >= Descent.ROOM_WIDTH:
+            return
+    elif state.get("checkpoint") in ["玫瑰窗", "白石医室"]:
+        return
+    state["section"] = Descent.HEAVEN_HALL
+    state.erase("entry")
+    state.erase("checkpoint")
 
 func take_progress() -> Dictionary:
     var progress := pending_progress

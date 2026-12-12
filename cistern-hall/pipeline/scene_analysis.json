@@ -1,0 +1,637 @@
+{
+  "meta": {
+    "reference_image": "reference.png",
+    "reference_size": [
+      650,
+      276
+    ],
+    "source": "概念图/游戏场景截图：水下柱廊大殿（哥特-拜占庭蓄水池式内景）",
+    "scene_type": "室内 / 巨型石构柱廊大殿，地面为积水倒影",
+    "target_engine": "Godot 4.7",
+    "performance_tier": "PC 高清：单场景 ≤ 300000 三角面，单资产 ≤ 20000 三角面",
+    "style_match_target": 0.8,
+    "occlusion_boxes": [],
+    "occlusion_note": "参考图无 UI 遮挡，全画幅参与打分",
+    "projection": {
+      "model": "pinhole",
+      "meters_per_px_at_wall": 0.031299,
+      "camera_distance_m": 16.0,
+      "camera_height_m": 1.5446,
+      "vertical_fov_deg": 30.214,
+      "horizon_py": 138.0,
+      "calibrated": true,
+      "_note": "pitch=0，视平线固定在画面中线；k 与相机高由 calib.py 的标记点反解后写回",
+      "calibration_residual_px": 1.7,
+      "focal_px": {
+        "x": 1020.72,
+        "y": 1022.4
+      }
+    }
+  },
+  "global_style_rules": {
+    "aesthetic": "低饱和暖灰大理石 + 冷青黑水面的哥特蓄水池内景：单一侧高窗光造体积光，暗部压到近黑，远景被暖雾吃掉",
+    "palette": {
+      "marble_light": [
+        "#aa9b82",
+        "#c9bca3",
+        "#e5d8bf",
+        "#786b58"
+      ],
+      "marble_shadow": [
+        "#50463a",
+        "#3a3228",
+        "#28241c"
+      ],
+      "stone_pier": [
+        "#000000",
+        "#0a0a07",
+        "#16150f"
+      ],
+      "water": [
+        "#111212",
+        "#1d1c17",
+        "#32312a",
+        "#504e44"
+      ],
+      "haze": [
+        "#cab592",
+        "#e5d2ac",
+        "#a39071"
+      ],
+      "window_glow": [
+        "#f3e9d5",
+        "#fff9e7",
+        "#b8a993"
+      ],
+      "bronze": [
+        "#584f42",
+        "#665d4f",
+        "#8a6a3c"
+      ]
+    },
+    "material_traits": {
+      "marble": "粗颗粒米灰大理石，云状灰纹 + 水渍环；roughness 0.55，metallic 0，边缘被雾磨软",
+      "stone_dark": "湿黑石灰岩/花岗岩墩座，几乎不吃光；roughness 0.95，metallic 0",
+      "water": "静止积水，近黑、强镜面拉长倒影；roughness 0.12，metallic 0.82，半透明看穿倒影",
+      "bronze": "氧化青铜钟体，哑光暖褐高光；metallic 1.0，roughness 0.34",
+      "glass": "高窗为过曝冷白暖芯，不可直视细节"
+    },
+    "shape_language": "庞大圆身石柱（柱身带珊瑚状雕刻环带、科林斯式柱头）、连拱券、窄高尖券窗；近景以裁切出画的巨型石墩做剪影框；水面散布白花",
+    "forbidden": [
+      "高饱和色彩",
+      "现代灯具",
+      "塑料/金属高光反射",
+      "锐利HDR边缘",
+      "纯黑无层次暗部",
+      "多彩霓虹"
+    ],
+    "color_script": "暖灰石构 65%，暖雾高光 15%，暗部近黑 15%，冷青水面 5%"
+  },
+  "lighting": {
+    "key": {
+      "type": "侧高窗天光（西北向射入，向下、向相机方向）",
+      "source": "window_left",
+      "direction_deg": [
+        32,
+        -34,
+        0
+      ],
+      "direction_vector": [
+        0.52,
+        -0.58,
+        0.63
+      ],
+      "color": "#ffe9cf",
+      "intensity": 1.85,
+      "shadows": true,
+      "note": "主光极硬但被雾散射，实际观感是体积光柱而不是投影边缘"
+    },
+    "fill": {
+      "type": "环境光",
+      "color": "#4e4a44",
+      "intensity": 0.62,
+      "note": "暖中性环境光抬暗部，避免死黑；整体保持暗部占比"
+    },
+    "spots": [
+      {
+        "id": "shaft_a",
+        "position_px": [
+          104,
+          26
+        ],
+        "depth": 8.6,
+        "target": [
+          -1.4,
+          0.05,
+          10.6
+        ],
+        "color": "#ffdca8",
+        "energy": 1.1,
+        "angle": 44.0,
+        "range": 16.0,
+        "shadows": false
+      },
+      {
+        "id": "shaft_b",
+        "position_px": [
+          120,
+          40
+        ],
+        "depth": 6.6,
+        "target": [
+          0.2,
+          0.05,
+          12.2
+        ],
+        "color": "#ffd7a0",
+        "energy": 0.902,
+        "angle": 44.0,
+        "range": 15.0,
+        "shadows": false
+      },
+      {
+        "id": "shaft_c",
+        "position_px": [
+          96,
+          60
+        ],
+        "depth": 11.6,
+        "target": [
+          1.8,
+          0.05,
+          9.0
+        ],
+        "color": "#ffe2b8",
+        "energy": 0.704,
+        "angle": 44.0,
+        "range": 14.0,
+        "shadows": false
+      }
+    ],
+    "point_lamps": [
+      {
+        "id": "back_glow",
+        "position_px": [
+          392,
+          120
+        ],
+        "color": "#ffcf96",
+        "intensity": 2.2,
+        "range_m": 5.0,
+        "shadows": false
+      }
+    ],
+    "atmosphere": {
+      "fog_note": "暖雾做空气透视：远端被吃掉、近端压暗",
+      "exposure": 1.85,
+      "saturation": 0.88,
+      "ambient": 0.95,
+      "glow_intensity": 0.55,
+      "vignette": 0.36,
+      "fog": {
+        "enabled": true,
+        "color": [
+          0.8,
+          0.7,
+          0.54
+        ],
+        "energy": 0.9,
+        "sun_scatter": 0.45,
+        "density": 0.01,
+        "aerial": 0.35,
+        "volumetric": false,
+        "vol_density": 0.02,
+        "vol_color": [
+          0.96,
+          0.87,
+          0.7
+        ]
+      }
+    },
+    "contrast_note": "暗部：左右近景石墩、水面、拱顶；亮部：左高窗与其光柱、中景雾、远端祭坛光"
+  },
+  "assets": [
+    {
+      "id": "water_pool",
+      "name": "积水水面与倒影",
+      "category": "surface",
+      "bbox_px": [
+        0,
+        186,
+        650,
+        276
+      ],
+      "weight": 0.17,
+      "depth": 0.0,
+      "treatment": "water_plane",
+      "texture": "water"
+    },
+    {
+      "id": "fg_pier_left",
+      "name": "近景左侧石墩（出画剪影）",
+      "category": "structure",
+      "bbox_px": [
+        0,
+        0,
+        62,
+        276
+      ],
+      "weight": 0.06,
+      "depth": 10.4,
+      "treatment": "pier",
+      "texture": "stone_dark"
+    },
+    {
+      "id": "fg_pier_right",
+      "name": "近景右侧石墩（出画剪影）",
+      "category": "structure",
+      "bbox_px": [
+        544,
+        0,
+        628,
+        276
+      ],
+      "weight": 0.06,
+      "depth": 10.8,
+      "treatment": "pier",
+      "texture": "stone_dark"
+    },
+    {
+      "id": "col_main",
+      "name": "主大理石柱（珊瑚纹柱身）",
+      "category": "column",
+      "bbox_px": [
+        144,
+        0,
+        212,
+        272
+      ],
+      "weight": 0.11,
+      "depth": 8.4,
+      "treatment": "column",
+      "texture": "marble_light",
+      "radius_m": 0.5,
+      "height_m": 4.6,
+      "tone": "light",
+      "ornate": true
+    },
+    {
+      "id": "col_b",
+      "name": "主柱右侧副柱",
+      "category": "column",
+      "bbox_px": [
+        206,
+        0,
+        246,
+        272
+      ],
+      "weight": 0.05,
+      "depth": 7.8,
+      "treatment": "column",
+      "texture": "marble_light",
+      "radius_m": 0.33,
+      "height_m": 4.5,
+      "tone": "light",
+      "ornate": true
+    },
+    {
+      "id": "col_c",
+      "name": "第二根石柱",
+      "category": "column",
+      "bbox_px": [
+        264,
+        24,
+        316,
+        228
+      ],
+      "weight": 0.05,
+      "depth": 6.2,
+      "treatment": "column",
+      "texture": "marble_light",
+      "radius_m": 0.495,
+      "height_m": 3.88,
+      "tone": "light",
+      "ornate": true
+    },
+    {
+      "id": "col_d",
+      "name": "第三根石柱",
+      "category": "column",
+      "bbox_px": [
+        328,
+        42,
+        370,
+        208
+      ],
+      "weight": 0.04,
+      "depth": 4.6,
+      "treatment": "column",
+      "texture": "marble_grey",
+      "radius_m": 0.465,
+      "height_m": 3.67,
+      "tone": "grey",
+      "ornate": false
+    },
+    {
+      "id": "col_e",
+      "name": "第四根石柱",
+      "category": "column",
+      "bbox_px": [
+        394,
+        60,
+        424,
+        202
+      ],
+      "weight": 0.03,
+      "depth": 3.3,
+      "treatment": "column",
+      "texture": "marble_grey",
+      "radius_m": 0.37,
+      "height_m": 3.5,
+      "tone": "grey",
+      "ornate": false
+    },
+    {
+      "id": "col_f",
+      "name": "第五根石柱",
+      "category": "column",
+      "bbox_px": [
+        436,
+        72,
+        462,
+        196
+      ],
+      "weight": 0.03,
+      "depth": 2.3,
+      "treatment": "column",
+      "texture": "marble_grey",
+      "radius_m": 0.35,
+      "height_m": 3.3,
+      "tone": "grey",
+      "ornate": false
+    },
+    {
+      "id": "col_g",
+      "name": "第六根石柱",
+      "category": "column",
+      "bbox_px": [
+        474,
+        80,
+        498,
+        192
+      ],
+      "weight": 0.02,
+      "depth": 1.4,
+      "treatment": "column",
+      "texture": "marble_grey",
+      "radius_m": 0.34,
+      "height_m": 3.18,
+      "tone": "grey",
+      "ornate": false
+    },
+    {
+      "id": "col_h",
+      "name": "第七根石柱（雾中）",
+      "category": "column",
+      "bbox_px": [
+        506,
+        86,
+        526,
+        190
+      ],
+      "weight": 0.02,
+      "depth": 0.7,
+      "treatment": "column",
+      "texture": "marble_grey",
+      "radius_m": 0.3,
+      "height_m": 3.09,
+      "tone": "grey",
+      "ornate": false
+    },
+    {
+      "id": "arcade_near",
+      "name": "近景连拱券（远景氛围）",
+      "category": "architecture",
+      "bbox_px": [
+        250,
+        0,
+        420,
+        150
+      ],
+      "weight": 0.04,
+      "depth": 5.0,
+      "treatment": "arcade",
+      "texture": "marble_grey"
+    },
+    {
+      "id": "arcade_far",
+      "name": "远端雾中拱廊",
+      "category": "architecture",
+      "bbox_px": [
+        400,
+        10,
+        560,
+        170
+      ],
+      "weight": 0.05,
+      "depth": 1.8,
+      "treatment": "arcade",
+      "texture": "marble_grey"
+    },
+    {
+      "id": "back_glow",
+      "name": "远端祭坛光（暖雾）",
+      "category": "backdrop",
+      "bbox_px": [
+        300,
+        20,
+        470,
+        200
+      ],
+      "weight": 0.06,
+      "depth": 0.05,
+      "treatment": "lit_bays",
+      "texture": "window_light"
+    },
+    {
+      "id": "window_left",
+      "name": "左侧高窗（主光源）",
+      "category": "architecture",
+      "bbox_px": [
+        84,
+        0,
+        132,
+        108
+      ],
+      "weight": 0.06,
+      "depth": 12.0,
+      "treatment": "lancet_windows",
+      "texture": "window_light"
+    },
+    {
+      "id": "light_shafts",
+      "name": "窗光光柱",
+      "category": "fx",
+      "bbox_px": [
+        96,
+        0,
+        300,
+        200
+      ],
+      "weight": 0.06,
+      "depth": 6.0,
+      "treatment": "beam_quads",
+      "texture": "beam"
+    },
+    {
+      "id": "bell",
+      "name": "悬挂铜钟",
+      "category": "prop",
+      "bbox_px": [
+        94,
+        142,
+        152,
+        212
+      ],
+      "weight": 0.05,
+      "depth": 11.4,
+      "treatment": "bell",
+      "texture": null
+    },
+    {
+      "id": "bell_chain",
+      "name": "钟链",
+      "category": "prop",
+      "bbox_px": [
+        78,
+        96,
+        120,
+        152
+      ],
+      "weight": 0.01,
+      "depth": 11.5,
+      "treatment": "chain",
+      "texture": null
+    },
+    {
+      "id": "altar_plinth",
+      "name": "钟座石台",
+      "category": "prop",
+      "bbox_px": [
+        84,
+        196,
+        170,
+        262
+      ],
+      "weight": 0.04,
+      "depth": 11.8,
+      "treatment": "altar_block",
+      "texture": "stone_dark"
+    },
+    {
+      "id": "statue_niche",
+      "name": "壁龛圣像",
+      "category": "decor",
+      "bbox_px": [
+        56,
+        100,
+        94,
+        158
+      ],
+      "weight": 0.02,
+      "depth": 10.2,
+      "treatment": "niche_statue",
+      "texture": "marble_light"
+    },
+    {
+      "id": "mist_low",
+      "name": "水面薄雾",
+      "category": "fx",
+      "bbox_px": [
+        330,
+        140,
+        560,
+        225
+      ],
+      "weight": 0.05,
+      "depth": 2.0,
+      "treatment": "mist_cards",
+      "texture": "mist"
+    },
+    {
+      "id": "petals",
+      "name": "漂浮白花",
+      "category": "decor",
+      "bbox_px": [
+        150,
+        192,
+        470,
+        242
+      ],
+      "weight": 0.03,
+      "depth": 3.0,
+      "treatment": "petal_cards",
+      "texture": "petal"
+    },
+    {
+      "id": "vault_crown",
+      "name": "远端拱顶",
+      "category": "architecture",
+      "bbox_px": [
+        250,
+        0,
+        560,
+        80
+      ],
+      "weight": 0.03,
+      "depth": 0.5,
+      "treatment": "vault",
+      "texture": "stone_dark"
+    }
+  ],
+  "composition": {
+    "anchors": [
+      {
+        "id": "horizon",
+        "px": [
+          0,
+          138
+        ],
+        "meaning": "视平线（相机无俯仰）"
+      },
+      {
+        "id": "water_line",
+        "px": [
+          0,
+          192
+        ],
+        "meaning": "左侧水面与石台交界"
+      },
+      {
+        "id": "col_main_axis",
+        "px": [
+          178,
+          130
+        ],
+        "meaning": "主柱中轴"
+      },
+      {
+        "id": "glow_center",
+        "px": [
+          392,
+          120
+        ],
+        "meaning": "远端祭坛光中心"
+      },
+      {
+        "id": "arch_crown",
+        "px": [
+          470,
+          40
+        ],
+        "meaning": "中景拱券顶"
+      }
+    ],
+    "rule": "资产 bbox 中心投影到参考图像素坐标，容差 ≤10%"
+  }
+}

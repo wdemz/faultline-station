@@ -51,7 +51,8 @@ func _draw() -> void:
     if not is_instance_valid(_camera):
         return
     var focus := _camera.get_screen_center_position()
-    var visible_area := Rect2(focus - get_viewport_rect().size * 0.5, get_viewport_rect().size).grow(20.0)
+    var view_size := get_viewport_rect().size / _camera.zoom
+    var visible_area := Rect2(focus - view_size * 0.5, view_size).grow(20.0)
     if _people and visible_area.position.x < Layout.ROOM_WIDTH + Layout.PASSAGE_WIDTH:
         _draw_people()
     for mote in _motes:

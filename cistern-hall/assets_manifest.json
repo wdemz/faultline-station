@@ -1,0 +1,400 @@
+{
+  "generated_by": "DSH scene pipeline (procedural glTF + projection plate + Godot bake/verify)",
+  "reference": "reference.png",
+  "reference_size": [
+    650,
+    276
+  ],
+  "camera": {
+    "dist": 16.0,
+    "height": 1.5446,
+    "fovy_deg": 30.214,
+    "horizon_py": 138.0,
+    "mpp_wall": 0.031299,
+    "focal_px": 511.2
+  },
+  "calibration": {
+    "fov_deg": 30.214,
+    "camera_height_m": 1.5446,
+    "max_residual_px": 1.7,
+    "markers": 8
+  },
+  "variants": {
+    "2_5d_set": {
+      "glb": "raw/cistern_2_5d.glb",
+      "scene": "godot_project/cistern_scene.tscn",
+      "triangles": 122,
+      "materials": 20,
+      "nodes": 4,
+      "score": {
+        "color": 0.925,
+        "structure": 0.974,
+        "luma_hist": 0.977,
+        "overall": 0.953,
+        "mean_luma_ref": 0.342,
+        "mean_luma_render": 0.343,
+        "mean_rgb_ref": [
+          0.386,
+          0.349,
+          0.29
+        ],
+        "mean_rgb_render": [
+          0.396,
+          0.351,
+          0.283
+        ],
+        "mask_coverage": 1.0
+      }
+    },
+    "full_3d": {
+      "glb": "raw/cistern_full3d.glb",
+      "scene": "godot_project_full3d/cistern_scene_full3d.tscn",
+      "triangles": 17818,
+      "materials": 19,
+      "nodes": 50,
+      "score": {
+        "color": 0.741,
+        "structure": 0.528,
+        "luma_hist": 0.649,
+        "overall": 0.648,
+        "mean_luma_ref": 0.342,
+        "mean_luma_render": 0.301,
+        "mean_rgb_ref": [
+          0.386,
+          0.349,
+          0.29
+        ],
+        "mean_rgb_render": [
+          0.36,
+          0.31,
+          0.234
+        ],
+        "mask_coverage": 1.0
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "water_pool",
+      "name": "积水水面与倒影",
+      "category": "surface",
+      "bbox_px": [
+        0,
+        186,
+        650,
+        276
+      ],
+      "depth_m": 0.0,
+      "triangles_full3d": 2,
+      "treatment": "water_plane"
+    },
+    {
+      "id": "fg_pier_left",
+      "name": "近景左侧石墩（出画剪影）",
+      "category": "structure",
+      "bbox_px": [
+        0,
+        0,
+        62,
+        276
+      ],
+      "depth_m": 10.4,
+      "triangles_full3d": 72,
+      "treatment": "pier"
+    },
+    {
+      "id": "fg_pier_right",
+      "name": "近景右侧石墩（出画剪影）",
+      "category": "structure",
+      "bbox_px": [
+        544,
+        0,
+        628,
+        276
+      ],
+      "depth_m": 10.8,
+      "triangles_full3d": 72,
+      "treatment": "pier"
+    },
+    {
+      "id": "col_main",
+      "name": "主大理石柱（珊瑚纹柱身）",
+      "category": "column",
+      "bbox_px": [
+        144,
+        0,
+        212,
+        272
+      ],
+      "depth_m": 8.4,
+      "triangles_full3d": 2016,
+      "treatment": "column"
+    },
+    {
+      "id": "col_b",
+      "name": "主柱右侧副柱",
+      "category": "column",
+      "bbox_px": [
+        206,
+        0,
+        246,
+        272
+      ],
+      "depth_m": 7.8,
+      "triangles_full3d": 2016,
+      "treatment": "column"
+    },
+    {
+      "id": "col_c",
+      "name": "第二根石柱",
+      "category": "column",
+      "bbox_px": [
+        264,
+        24,
+        316,
+        228
+      ],
+      "depth_m": 6.2,
+      "triangles_full3d": 2016,
+      "treatment": "column"
+    },
+    {
+      "id": "col_d",
+      "name": "第三根石柱",
+      "category": "column",
+      "bbox_px": [
+        328,
+        42,
+        370,
+        208
+      ],
+      "depth_m": 4.6,
+      "triangles_full3d": 1728,
+      "treatment": "column"
+    },
+    {
+      "id": "col_e",
+      "name": "第四根石柱",
+      "category": "column",
+      "bbox_px": [
+        394,
+        60,
+        424,
+        202
+      ],
+      "depth_m": 3.3,
+      "triangles_full3d": 1728,
+      "treatment": "column"
+    },
+    {
+      "id": "col_f",
+      "name": "第五根石柱",
+      "category": "column",
+      "bbox_px": [
+        436,
+        72,
+        462,
+        196
+      ],
+      "depth_m": 2.3,
+      "triangles_full3d": 1728,
+      "treatment": "column"
+    },
+    {
+      "id": "col_g",
+      "name": "第六根石柱",
+      "category": "column",
+      "bbox_px": [
+        474,
+        80,
+        498,
+        192
+      ],
+      "depth_m": 1.4,
+      "triangles_full3d": 1728,
+      "treatment": "column"
+    },
+    {
+      "id": "col_h",
+      "name": "第七根石柱（雾中）",
+      "category": "column",
+      "bbox_px": [
+        506,
+        86,
+        526,
+        190
+      ],
+      "depth_m": 0.7,
+      "triangles_full3d": 1728,
+      "treatment": "column"
+    },
+    {
+      "id": "arcade_near",
+      "name": "近景连拱券（远景氛围）",
+      "category": "architecture",
+      "bbox_px": [
+        250,
+        0,
+        420,
+        150
+      ],
+      "depth_m": 5.0,
+      "triangles_full3d": 0,
+      "treatment": "arcade"
+    },
+    {
+      "id": "arcade_far",
+      "name": "远端雾中拱廊",
+      "category": "architecture",
+      "bbox_px": [
+        400,
+        10,
+        560,
+        170
+      ],
+      "depth_m": 1.8,
+      "triangles_full3d": 0,
+      "treatment": "arcade"
+    },
+    {
+      "id": "back_glow",
+      "name": "远端祭坛光（暖雾）",
+      "category": "backdrop",
+      "bbox_px": [
+        300,
+        20,
+        470,
+        200
+      ],
+      "depth_m": 0.05,
+      "triangles_full3d": 0,
+      "treatment": "lit_bays"
+    },
+    {
+      "id": "window_left",
+      "name": "左侧高窗（主光源）",
+      "category": "architecture",
+      "bbox_px": [
+        84,
+        0,
+        132,
+        108
+      ],
+      "depth_m": 12.0,
+      "triangles_full3d": 4,
+      "treatment": "lancet_windows"
+    },
+    {
+      "id": "light_shafts",
+      "name": "窗光光柱",
+      "category": "fx",
+      "bbox_px": [
+        96,
+        0,
+        300,
+        200
+      ],
+      "depth_m": 6.0,
+      "triangles_full3d": 10,
+      "treatment": "beam_quads"
+    },
+    {
+      "id": "bell",
+      "name": "悬挂铜钟",
+      "category": "prop",
+      "bbox_px": [
+        94,
+        142,
+        152,
+        212
+      ],
+      "depth_m": 11.4,
+      "triangles_full3d": 1816,
+      "treatment": "bell"
+    },
+    {
+      "id": "bell_chain",
+      "name": "钟链",
+      "category": "prop",
+      "bbox_px": [
+        78,
+        96,
+        120,
+        152
+      ],
+      "depth_m": 11.5,
+      "triangles_full3d": 416,
+      "treatment": "chain"
+    },
+    {
+      "id": "altar_plinth",
+      "name": "钟座石台",
+      "category": "prop",
+      "bbox_px": [
+        84,
+        196,
+        170,
+        262
+      ],
+      "depth_m": 11.8,
+      "triangles_full3d": 72,
+      "treatment": "altar_block"
+    },
+    {
+      "id": "statue_niche",
+      "name": "壁龛圣像",
+      "category": "decor",
+      "bbox_px": [
+        56,
+        100,
+        94,
+        158
+      ],
+      "depth_m": 10.2,
+      "triangles_full3d": 12,
+      "treatment": "niche_statue"
+    },
+    {
+      "id": "mist_low",
+      "name": "水面薄雾",
+      "category": "fx",
+      "bbox_px": [
+        330,
+        140,
+        560,
+        225
+      ],
+      "depth_m": 2.0,
+      "triangles_full3d": 6,
+      "treatment": "mist_cards"
+    },
+    {
+      "id": "petals",
+      "name": "漂浮白花",
+      "category": "decor",
+      "bbox_px": [
+        150,
+        192,
+        470,
+        242
+      ],
+      "depth_m": 3.0,
+      "triangles_full3d": 104,
+      "treatment": "petal_cards"
+    },
+    {
+      "id": "vault_crown",
+      "name": "远端拱顶",
+      "category": "architecture",
+      "bbox_px": [
+        250,
+        0,
+        560,
+        80
+      ],
+      "depth_m": 0.5,
+      "triangles_full3d": 2,
+      "treatment": "vault"
+    }
+  ]
+}

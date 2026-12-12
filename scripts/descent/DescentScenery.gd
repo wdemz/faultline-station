@@ -4,6 +4,13 @@ const ART := "res://assets/descent/parallax/"
 const DETAILS := "res://assets/descent/details/"
 const CUTOUTS := "res://assets/descent/cutouts/"
 const PASSAGES := "res://assets/descent/passages/"
+const SHORT_STAIR := "res://assets/descent/short_stair/"
+const SHORT_STAIR_WALL := preload(SHORT_STAIR + "wall.png")
+const SHORT_STAIR_PILLAR := preload(SHORT_STAIR + "pillar.png")
+const DOOR_LAMP := preload(SHORT_STAIR + "door_lamp.png")
+const DOOR_GLOW := preload(SHORT_STAIR + "door_glow.png")
+const PILLAR_LAMP := preload(SHORT_STAIR + "pillar_lamp.png")
+const PILLAR_GLOW := preload(SHORT_STAIR + "pillar_glow.png")
 const BROKEN_ARCADE := preload(PASSAGES + "02_03_broken_arcade_repaint.png")
 const ARCADE_END_WALL := preload(PASSAGES + "02_03_end_wall.png")
 const ARCADE_WALL_BLEND := preload("res://scripts/descent/ArcadeWallBlend.gdshader")
@@ -16,12 +23,14 @@ const THEATRE_RAIN_MASK := preload(PASSAGES + "05_06_theatre_rain_mask.svg")
 const THEATRE_HALL := preload(DETAILS + "theatre_hall.png")
 const THEATRE_SPECTATOR_POSES := preload(DETAILS + "theatre_spectator_poses.png")
 const TheatreSpectatorPositions = preload("res://scripts/descent/TheatreSpectatorPositions.gd")
+const ChurchRelief = preload("res://scripts/descent/ChurchRelief.gd")
 const THEATRE_STAGE_BACKDROP := preload(ART + "06/far.png")
 const THEATRE_CURTAIN := preload("res://scripts/descent/TheatreCurtain.gdshader")
 const ANATOMY_THEATRE_PROPS := preload("res://scenes/levels/AnatomyTheatreProps.tscn")
 const AnatomyTheatreProps = preload("res://scripts/descent/AnatomyTheatreProps.gd")
 const BACKSTAGE_INTERIOR := preload(PASSAGES + "06_07_backstage_interior.png")
 const GROUND := "res://assets/descent/ground/"
+const CHURCH_OVERVIEW := preload(ART + "02/overview.png")
 const SIDE_GALLERY := preload(PASSAGES + "03_04_side_gallery_repaint.png")
 const INFIRMARY_GALLERY_FLOOR := preload(GROUND + "03_04_infirmary.png")
 const BRIDGE := preload("res://scripts/descent/DescentBridge.gdshader")
@@ -91,11 +100,15 @@ var shaft_wall: Sprite2D
 var ash := PackedVector2Array()
 var ash_time := 0.0
 var ambient_light: ShaderMaterial
+var heaven_hall_pier: Sprite2D
 var theatre_exterior: Sprite2D
 var theatre_curtain: ShaderMaterial
 var _broken_arcade: Sprite2D
 var _arcade_end_wall: Sprite2D
 var _treasury_pier: Sprite2D
+var _church_overview: Sprite2D
+var _church_pier: Array[Sprite2D] = []
+var _church_reliefs: Array[ChurchRelief] = []
 var _anatomy_props: AnatomyTheatreProps
 var _rain_materials: Array[ShaderMaterial] = []
 var _rain_time := 0.0
@@ -112,6 +125,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         floor_y = data["ground"][0][1] * Layout.TILE
     var cutouts := Config.read(CUTOUTS + "offsets.json")
     var artwork: Array = data["art"]
+    var has_church: bool = data["section"] == "heaven"
     var room_width := float(data["width"] if artwork.size() == 1 else Layout.ROOM_WIDTH)
     var room_size := Vector2(room_width, data["height"])
     var bridge_closed: bool = data["section"] == "bridge_gate"
@@ -122,7 +136,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         _sprite(BACKSTAGE_INTERIOR, Vector2.ZERO, -8).material = floor_light
     for index in artwork.size():
         var art: String = artwork[index]
-        var room_origin := Vector2(index * Layout.ROOM_STRIDE, 0)
+        var room_origin := Vector2(Layout.chapter_room_origin(data["section"], index), 0)
         var room_floor_light := floor_light
         if stacked_abyss and art != "12":
             room_origin.y = Layout.CELLAR_TOP
@@ -137,7 +151,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         var sample_origin := BLEED
         var back_path := ART + art + "/far.png"
         if art == "S3":
-            back_path = DETAILS + "short_stair.png"
+            sample_origin = Vector2.ZERO
         elif art in ["S1", "S2"]:
             back_path = DETAILS + ("shaft_upper.png" if art == "S1" else "shaft_lower.png")
         elif art == "S4":
@@ -149,7 +163,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             # Align the illustrated bridge deck with the walkable surface.
             sample_origin.y -= 30.0
             back_path = ART + "B1/far_unlit.png"
-        var left_blend := Layout.PASSAGE_BLEND if has_chapter_rooms and index > 0 and art not in ["07", "12"] else 0
+        var left_blend := Layout.PASSAGE_BLEND if has_chapter_rooms and room_origin.x > 0 and art not in ["07", "12"] else 0
         var blend_right := has_chapter_rooms and index < artwork.size() - 1 and art != "03"
         var right_blend := Layout.PASSAGE_BLEND if blend_right else 0
         var origin := room_origin - Vector2(left_blend, 0)
@@ -157,7 +171,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         var size := room_size + Vector2(left_blend + right_blend, 0)
         if art == "12":
             size.x = Layout.ANATOMY_WIDTH + left_blend
-        var backdrop: Texture2D = load(back_path)
+        var backdrop: Texture2D = SHORT_STAIR_WALL if art == "S3" else load(back_path)
         var offsets: Dictionary = cutouts.get(art, {})
         if art == "B1":
             _add_bridge(backdrop, Rect2(sample_origin, size), offsets, bridge_closed)
@@ -167,9 +181,14 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         else:
             var back := _sprite(backdrop, origin, -8)
             _set_sprite_region(back, Rect2(sample_origin, size))
-            if art.is_valid_int() or art in ["B2", "E1", "E2"]:
+            if art == "S3":
+                _add_stair_lamp(back, &"DoorLamp", DOOR_LAMP, DOOR_GLOW,
+                    Vector2(499, 15), Vector2(-115, -15))
+            elif art.is_valid_int() or art in ["B2", "E1", "E2"]:
                 back.material = room_floor_light
                 _replace_ground(back, art)
+                if art == "02":
+                    _add_church_relief(back, "far", Vector2(486, 237) - sample_origin)
                 if art == "05":
                     back.material = _make_rain_light(floor_light, true)
             elif art == "E3":
@@ -205,7 +224,8 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             else:
                 _sprite(texture, room_origin + prop, -6)
         if offsets.has("near") and art != "E3":
-            var texture: Texture2D = load(CUTOUTS + art + "_near.png")
+            var texture: Texture2D = (SHORT_STAIR_PILLAR if art == "S3"
+                else load(CUTOUTS + art + "_near.png"))
             var prop := Config.point(offsets["near"])
             if art == "S4":
                 _add_balcony_piers(data, texture)
@@ -217,7 +237,9 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                     prop.x = room_width - 72.0
                     prop.y += 8.0
                     var footprint := Rect2(-7, texture.get_height() - 11, texture.get_width() + 14, 22)
-                    _add_contact_shadow(_make_contact_shadow(), room_origin + prop, footprint, 0.9, 0)
+                    var shadow := _add_contact_shadow(_make_contact_shadow(), room_origin + prop, footprint, 0.9, 0)
+                    if has_church:
+                        _church_pier.append(shadow)
                 elif art == "10":
                     # Let the pillar extend into the passage with clearance from the left railing.
                     prop.x = Config.point(offsets["middle"]).x - texture.get_width() - 6.0
@@ -227,7 +249,14 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                         prop.y += 28.0
                     prop.x = clampf(prop.x, -18.0, room_width - texture.get_width() + 18.0)
                 var foreground := _sprite(texture, room_origin + prop, -4 if art == "S3" else 1)
-                if art == "03":
+                if art == "S3":
+                    _add_stair_lamp(foreground, &"PillarLamp", PILLAR_LAMP, PILLAR_GLOW,
+                        Vector2(54, 68), Vector2(-19, -36))
+                elif art == Layout.HEAVEN_HALL:
+                    heaven_hall_pier = foreground
+                elif art == "02" and has_church:
+                    _church_pier.append(foreground)
+                elif art == "03":
                     _treasury_pier = foreground
         if art == "12":
             _anatomy_props = ANATOMY_THEATRE_PROPS.instantiate() as AnatomyTheatreProps
@@ -237,8 +266,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                 _add_anatomy_cellar(room_origin, lower_floor_light)
     for passage: Dictionary in data.get("passages", []):
         var id: String = passage["id"]
-        if id == "01_02":
+        if id == Layout.HEAVEN_CLOISTER:
             # The repaint includes the aisle and matches the lighting baked into both joins.
+            var edge := _add_cutout(preload(ART + "01/far.png"), Vector2(passage["x"], 0), -8,
+                Rect2(BLEED + Vector2(Layout.ROOM_WIDTH, 0), Vector2(Layout.PASSAGE_BLEND, room_size.y)))
+            edge.material = floor_light
+            _replace_ground(edge, Layout.HEAVEN_HALL)
             var cloister: Texture2D = load(PASSAGES + "01_02_cloister.png")
             _sprite(cloister, Vector2(passage["x"], 0), -7).material = null
             continue
@@ -290,6 +323,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         _set_sprite_region(passage_art, Rect2(Vector2.ZERO, texture.get_size()))
         passage_art.material = lower_floor_light
         _replace_ground(passage_art, id)
+    if has_church:
+        var left := Layout.chapter_room_origin("heaven", 0) - BLEED.x
+        _church_overview = _sprite(CHURCH_OVERVIEW, Vector2(left, Layout.CHURCH_OVERVIEW_TOP), -7)
+        _church_overview.scale = Vector2.ONE * (Layout.ROOM_WIDTH + BLEED.x * 2.0) / CHURCH_OVERVIEW.get_width()
+        _church_overview.material = floor_light
+        _add_church_relief(_church_overview, "overview", Vector2(762, 527))
     _add_route_scenery(data)
     if data["section"] in ["abyss", "S3", "return", "S4"]:
         var fixtures := Fixtures.new()
@@ -320,6 +359,24 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     camera.force_update_scroll()
     _update_bridge_backdrop()
     _update_shaft_wall()
+
+
+func set_church_overview(amount: float) -> void:
+    _church_overview.visible = amount > 0.0
+    _church_overview.modulate.a = amount
+    for pier in _church_pier:
+        pier.modulate.a = 1.0 - amount
+
+
+func _add_church_relief(backdrop: Sprite2D, projection: String, image_origin: Vector2) -> void:
+    var relief := ChurchRelief.new()
+    relief.build(backdrop, projection, image_origin)
+    _church_reliefs.append(relief)
+
+
+func set_church_relief_turn(amount: float) -> void:
+    for relief in _church_reliefs:
+        relief.set_turn(amount)
 
 
 func _add_theatre_spectators(origin: Vector2) -> void:
@@ -720,12 +777,13 @@ func _make_contact_shadow() -> GradientTexture2D:
 
 
 func _add_contact_shadow(texture: Texture2D, origin: Vector2, footprint: Rect2,
-        opacity: float, depth: int) -> void:
+        opacity: float, depth: int) -> Sprite2D:
     var shadow := _sprite(texture, origin + footprint.position, depth)
     shadow.material = null
     shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
     shadow.scale = footprint.size / texture.get_size()
     shadow.self_modulate.a = opacity
+    return shadow
 
 
 func _add_balcony_piers(data: Dictionary, texture: Texture2D) -> void:
@@ -801,3 +859,25 @@ func _sprite(texture: Texture2D, at: Vector2, depth: int) -> Sprite2D:
     sprite.material = ambient_light
     add_child(sprite)
     return sprite
+
+
+func _add_stair_lamp(surface: Sprite2D, node_name: StringName, texture: Texture2D,
+        reflection: Texture2D, at: Vector2, reflection_offset: Vector2) -> void:
+    var lamp := Sprite2D.new()
+    lamp.name = node_name
+    lamp.texture = texture
+    lamp.centered = false
+    lamp.position = at
+    lamp.material = surface.material
+    surface.add_child(lamp)
+
+    var additive := CanvasItemMaterial.new()
+    additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+    var glow := Sprite2D.new()
+    glow.name = &"WallGlow"
+    glow.texture = reflection
+    glow.centered = false
+    glow.position = reflection_offset
+    glow.show_behind_parent = true
+    glow.material = additive
+    lamp.add_child(glow)

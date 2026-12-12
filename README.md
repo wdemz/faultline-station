@@ -31,6 +31,8 @@
 
 地窖右端的藏货回廊通向赌坊左端。用 A / D 可沿冥域四个房间绕行，按 M 查看闭环路线。赌坊的小门通往回桥短梯。
 
+在 Godot 打开 [天界走廊](scenes/levels/HeavenHall.tscn) 并按 F6 可单独试玩。按 W / S 上下台阶，在右侧出口按 W 进入通往教堂的白石回廊。在白石回廊左端按 W 可返回走廊。
+
 上段竖井从天界淡金石壁过渡到长街的暖光，下段从诊所的青色灯光沉入冥域的暗红。踏步、扶手和侧梁沿同一条三维螺旋绕柱直达井底，并投影到 2D 关卡。上梯后按住 D 下行，按 A 往回走，到达井底后可横向移动到出口。
 
 在 Godot 打开 [钟表工坊](scenes/levels/ClockWorkshop.tscn) 并按 F6 可直接试玩。沿平地走过钟表台，碰到修理锤即可拾取。靠近钟表台后方的大蓝窗，按 J 敲碎玻璃，再按 W 翻过窗框进入诊所。检查点和手动存档会保存锤子与玻璃的状态。
@@ -38,7 +40,7 @@
 从黄昏桥台向左爬藤蔓或连续跳跃到达②平台。在②平台右缘向右跳，空中按住 W 抓绳。按住 D 荡向③平台，再按空格松手。走到④钟楼塔脚按 J，铜钟会响起并左右摆动。按 W 前往短梯，沿短梯进入天界。云上钟楼支持地图、检查点和暂停菜单存读档。旧版化神桥外的存档会载入新的桥台起点。
 
 - 改房间位置、路线、地板和拾取点，编辑 `scripts/descent/DescentLayout.gd`。
-- 打开 `scenes/levels/DescentParallaxPreview.tscn` 并按 F6 查看三层完整地图和各房间。用左右键沿三层路线查看接缝，用 Page Up / Page Down 切换预览。
+- 打开 `scenes/levels/DescentParallaxPreview.tscn` 并按 F6 查看三层路线和各房间。用左右键查看路线接缝，用 Page Up / Page Down 切换预览。
 - 视差贴图、原图对应关系和补绘记录见 [视差素材](assets/descent/parallax/README.md)。家具和柱脚跟随地面坐标，远处的井壁和空气中的微粒保留视差。
 - 原版像素素材由 `art_pipeline/build_descent_art.py` 生成，补绘背景、石材和门洞由 `art_pipeline/build_descent_details.py` 整理。更新底图后运行 `python art_pipeline/repaint_descent_ground.py` 重建各房间、廊道、桥面、短梯和半圈平台的地面。此脚本依赖 Pillow 和 NumPy。剧院、诊所的地面底图由 `art_pipeline/build_descent_floors.py` 生成。
 - 运行 `python art_pipeline/build_descent_passages.py` 可重建九段短廊。运行 `python art_pipeline/build_descent_thresholds.py` 可重建场景里的石阶、门槛和半圈平台栏杆。两个脚本均依赖 Pillow。

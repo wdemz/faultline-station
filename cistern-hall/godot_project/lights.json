@@ -1,0 +1,143 @@
+{
+  "camera": {
+    "position": [
+      0.0,
+      1.5446,
+      16.0
+    ],
+    "look_at": [
+      0.0,
+      1.5446,
+      0.0
+    ],
+    "fov": 30.214,
+    "near": 0.05,
+    "far": 90.0
+  },
+  "environment": {
+    "ambient_color": [
+      0.52,
+      0.48,
+      0.42
+    ],
+    "ambient_energy": 0.95,
+    "ambient_darken": 0.0,
+    "background": [
+      0.02,
+      0.02,
+      0.022
+    ],
+    "exposure": 1.0,
+    "ssao": true,
+    "glow": true,
+    "contrast": 1.04,
+    "glow_intensity": 0.55,
+    "fog": {
+      "enabled": false
+    },
+    "saturation": 0.88,
+    "tonemap": "linear",
+    "vignette": 0.0
+  },
+  "key": {
+    "type": "directional",
+    "direction_vector": [
+      0.52,
+      -0.58,
+      0.63
+    ],
+    "color": [
+      1.0,
+      0.9137254901960784,
+      0.8117647058823529
+    ],
+    "energy": 1.85,
+    "shadow": true
+  },
+  "spots": [
+    {
+      "id": "shaft_a",
+      "position": [
+        -3.199,
+        3.166,
+        8.6
+      ],
+      "target": [
+        -1.4,
+        0.05,
+        10.6
+      ],
+      "color": [
+        1.0,
+        0.8627450980392157,
+        0.6588235294117647
+      ],
+      "energy": 1.1,
+      "angle": 44.0,
+      "range": 16.0,
+      "shadow": false
+    },
+    {
+      "id": "shaft_b",
+      "position": [
+        -3.77,
+        3.347,
+        6.6
+      ],
+      "target": [
+        0.2,
+        0.05,
+        12.2
+      ],
+      "color": [
+        1.0,
+        0.8431372549019608,
+        0.6274509803921569
+      ],
+      "energy": 0.902,
+      "angle": 44.0,
+      "range": 15.0,
+      "shadow": false
+    },
+    {
+      "id": "shaft_c",
+      "position": [
+        -1.971,
+        2.216,
+        11.6
+      ],
+      "target": [
+        1.8,
+        0.05,
+        9.0
+      ],
+      "color": [
+        1.0,
+        0.8862745098039215,
+        0.7215686274509804
+      ],
+      "energy": 0.704,
+      "angle": 44.0,
+      "range": 14.0,
+      "shadow": false
+    }
+  ],
+  "points": [
+    {
+      "id": "back_glow",
+      "position": [
+        2.09,
+        2.106,
+        0.05
+      ],
+      "color": [
+        1.0,
+        0.8117647058823529,
+        0.5882352941176471
+      ],
+      "energy": 2.2,
+      "range": 5.0,
+      "shadow": false
+    }
+  ]
+}

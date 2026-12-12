@@ -4,7 +4,7 @@ const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Scenery = preload("res://scripts/descent/DescentScenery.gd")
 const ROOMS := [
     "heaven", "mortal", "abyss",
-    "01", "02", "03", "04", "05", "06", Layout.WORKSHOP, Layout.CLINIC, "09", "10", "11", "12",
+    Layout.HEAVEN_HALL, "02", "03", "04", "05", "06", Layout.WORKSHOP, Layout.CLINIC, "09", "10", "11", "12",
     "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S1", "S2", "S3", "S4",
 ]
 
@@ -63,7 +63,7 @@ func _show_room() -> void:
         scenery.queue_free()
     var key: String = ROOMS[index]
     var data: Dictionary = {"section": key, "art": [key], "width": Layout.ROOM_WIDTH, "height": 360, "realm": ""}
-    var show_terrain := not key.is_valid_int()
+    var show_terrain := not key.is_valid_int() or key == Layout.HEAVEN_HALL
     $Terrain.visible = show_terrain
     if show_terrain:
         data = Layout.build(key, "")
@@ -78,14 +78,16 @@ func _show_room() -> void:
     if key == "abyss":
         room_left = data["camera_bounds"][0]
         room_size = Vector2(data["camera_bounds"][2], data["camera_bounds"][3])
-    camera.limit_left = int(room_left) if key == "abyss" else -10000000
+    elif key == "heaven":
+        room_left = data["camera_bounds"][0]
+    camera.limit_left = int(room_left) if key in ["heaven", "abyss"] else -10000000
     camera.limit_right = int(room_size.x)
     camera.limit_bottom = int(room_size.y)
     camera.position = room_size * 0.5
     if key == "abyss":
         camera.position = Vector2(Layout.ANATOMY_X + Layout.ANATOMY_WIDTH * 0.5, Layout.CELLAR_TOP + Layout.FLOOR * 0.5)
     elif key in Layout.CHAPTER:
-        camera.position.x = Layout.ROOM_WIDTH * 0.5
+        camera.position.x = room_left + Layout.ROOM_WIDTH * 0.5
     elif key == "S4":
         camera.position.y = room_size.y - get_viewport_rect().size.y * 0.5
     scenery = Scenery.new()

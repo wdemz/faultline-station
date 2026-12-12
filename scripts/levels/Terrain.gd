@@ -22,7 +22,7 @@ func build(data: Dictionary) -> void:
     # These sections draw their solid surfaces directly in the scenery.
     $Ground.visible = data.get("section") not in [
         "heaven", "mortal", "06_07", "abyss", "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S3", "return", "S4",
-        Layout.WORKSHOP, Layout.CLINIC,
+        Layout.HEAVEN_HALL, Layout.WORKSHOP, Layout.CLINIC,
     ]
     $Walls.visible = data.get("section") != "S4"
 

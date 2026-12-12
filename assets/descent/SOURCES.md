@@ -7,3 +7,4 @@
 | Luis Zuno (ansimuz) | [Gothicvania Town](https://opengameart.org/content/gothicvania-town) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 将远处屋顶、房屋、街灯、招牌、木箱和铁窗重配色后用于长街门厅、后台通道和铁栅廊。源图为 `source/town-*.png`。 |
 
 下载的源图位于 `source/`。本工程的像素素材脚本负责合成房间、光影、远景和过渡建筑。上表所用图像均采用 CC0，可用于商业作品和二次加工。
+

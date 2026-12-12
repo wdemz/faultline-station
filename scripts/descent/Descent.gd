@@ -8,6 +8,10 @@ const Sentinel = preload("res://scripts/descent/Sentinel.gd")
 const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
 const AnatomyFloor = preload("res://scripts/descent/AnatomyFloor.gd")
 const HeavenHallStairs = preload("res://scripts/descent/HeavenHallStairs.gd")
+const HeavenHallWaterCurtain = preload("res://scripts/descent/HeavenHallWaterCurtain.gd")
+const HeavenHallLift = preload("res://scripts/descent/HeavenHallLift.gd")
+const ChurchLiftPlatform = preload("res://scripts/descent/ChurchLiftPlatform.gd")
+const ChurchRopePuzzle = preload("res://scripts/descent/ChurchRopePuzzle.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
 const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
@@ -18,8 +22,9 @@ const RELICS := {
     "wall_climb": preload("res://assets/descent/modules/relic_wall_climb.png"),
 }
 const PROFESSIONS_CONFIG := "res://config/descent_professions.json"
-const CHAPTER_LAYOUT_VERSION := 2
+const ABYSS_FLOOR_LAYOUT_VERSION := 2
 const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
+const CHURCH_RELIEF_OPEN := "church_relief_open"
 
 @export var initial_section := "S3"
 var section := "S3"
@@ -39,6 +44,13 @@ var _workshop: WorkshopPuzzle
 var _anatomy_floor: AnatomyFloor
 var _anatomy_hint: Label
 var _hall_stairs: HeavenHallStairs
+var _hall_lift: HeavenHallLift
+var _hall_lift_hint: Label
+var _church_lift: ChurchLiftPlatform
+var _church_puzzle: ChurchRopePuzzle
+var _church_lift_hint: Label
+var _church_lift_arriving := false
+var _church_lift_boarding := false
 
 
 func _level_data() -> Dictionary:
@@ -58,7 +70,7 @@ func _level_data() -> Dictionary:
     var saved_layout: int = int(progress.get("chapter_layout", 0))
     if section in Layout.CHAPTER and saved_layout == 0:
         _restore_old_chapter_position()
-    if section == "abyss" and saved_layout < CHAPTER_LAYOUT_VERSION:
+    if section == "abyss" and saved_layout < ABYSS_FLOOR_LAYOUT_VERSION:
         _migrate_abyss_floor()
     var catalog := Config.read(PROFESSIONS_CONFIG)
     _professions = catalog.get("professions", {})
@@ -124,7 +136,7 @@ func _ready() -> void:
     if data["spiral"] or section in ["S3", "return"]:
         player.floor_snap_length = 5.0
     _build_scenery()
-    if section == "heaven":
+    if section == Layout.HEAVEN_HALL:
         _hall_stairs = HeavenHallStairs.new()
         _hall_stairs.name = "HeavenHallStairs"
         $Terrain.add_child(_hall_stairs)
@@ -141,8 +153,20 @@ func _ready() -> void:
     sprite.texture = PILGRIM_SHEET
     sprite.hframes = 4
     player.visual.add_child(sprite)
+    if section == Layout.HEAVEN_HALL:
+        var water_curtain := HeavenHallWaterCurtain.new()
+        water_curtain.name = "HeavenHallWaterCurtain"
+        water_curtain.setup(sprite, _scenery.heaven_hall_pier)
+        add_child(water_curtain)
+        _hall_lift = HeavenHallLift.new()
+        _hall_lift.name = "HeavenHallLift"
+        add_child(_hall_lift)
+        _hall_lift.build(sprite, water_curtain)
+        player.attack_started.connect(_try_heaven_hall_lift)
     player.slash.color = Color("#f8ddad99")
     _style_interface()
+    if _hall_lift:
+        _hall_lift_hint = _badge($Signs, Color("#b0ebea"))
     if section == Layout.WORKSHOP:
         _workshop = WorkshopPuzzle.new()
         add_child(_workshop)
@@ -161,8 +185,33 @@ func _ready() -> void:
         _update_anatomy_camera()
         player.camera.reset_smoothing()
         player.camera.force_update_scroll()
-    if progress.erase("room_arrival"):
-        if (section == "abyss" or (section == Layout.WORKSHOP and entry == "clinic")
+    var room_arrival := progress.erase("room_arrival")
+    if section == "heaven":
+        _church_lift = ChurchLiftPlatform.new()
+        _church_lift.name = "ChurchLiftCarriage"
+        $Terrain.add_child(_church_lift)
+        _church_puzzle = ChurchRopePuzzle.new()
+        _church_puzzle.name = "ChurchRopePuzzle"
+        add_child(_church_puzzle)
+        var relief_open: bool = progress.get(CHURCH_RELIEF_OPEN) == true
+        _church_puzzle.build(player, relief_open)
+        _church_puzzle.lever_pulled.connect(func() -> void: progress[CHURCH_RELIEF_OPEN] = true)
+        _church_puzzle.returned_after_pull.connect(_turn_church_relief)
+        _scenery.set_church_relief_turn(1.0 if relief_open else 0.0)
+        _church_lift_hint = _badge($Signs, Color("#e1bd83"))
+        _church_lift_hint.text = "W  乘环形电梯"
+        _church_lift_hint.reset_size()
+        hud.layer = 2
+        _update_church_camera()
+        player.camera.reset_smoothing()
+        player.camera.force_update_scroll()
+        if room_arrival and entry == Layout.CHURCH_LIFT_ENTRY:
+            _arrive_on_church_lift()
+        elif room_arrival:
+            _reveal_room(_room_cover(1.0, section, player.global_position))
+    elif room_arrival:
+        if (section == "abyss" or (section == Layout.HEAVEN_HALL and entry == "cloister")
+                or (section == Layout.WORKSHOP and entry == "clinic")
                 or (section == Layout.THEATRE_BACKSTAGE and entry == "right")
                 or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
@@ -188,7 +237,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+    if _church_lift:
+        _update_church_camera()
+        _church_puzzle.enabled = not transferring and not finished
+        _church_lift_hint.visible = _can_board_church_lift()
+        if _church_lift_hint.visible:
+            _move_prompt(_church_lift_hint, Vector2(Layout.CHURCH_LIFT_FEET.x, Layout.FLOOR - 45.0))
     _update_passage_camera()
+    if _hall_lift:
+        _update_hall_lift_prompt()
     if _anatomy_floor:
         _update_anatomy_camera()
         var slab := Layout.ANATOMY_SLAB.get_center()
@@ -230,6 +287,127 @@ func _process(_delta: float) -> void:
 func _standing_on_floor(floor_y: float) -> bool:
     var feet_y: float = player.position.y + player.body_half_height()
     return player.is_on_floor() and absf(feet_y - floor_y) < 2.0
+
+
+func _update_hall_lift_prompt() -> void:
+    var center := HeavenHallLift.FLOOR_HOME
+    _hall_lift_hint.visible = (not transferring and player.health > 0
+        and absf(player.position.x - center.x) < 89.0)
+    if not _hall_lift_hint.visible:
+        return
+    var prompt := "站上圆台，让镜像靠近水晶球"
+    if _hall_lift.can_strike():
+        prompt = "J  让镜像击碎水晶球"
+    elif _hall_lift.is_boarded():
+        prompt = "让镜像靠近并面向水晶球"
+    if _hall_lift_hint.text != prompt:
+        _hall_lift_hint.text = prompt
+        _hall_lift_hint.reset_size()
+    _move_prompt(_hall_lift_hint, center + Vector2(0, 53))
+
+
+func _try_heaven_hall_lift() -> void:
+    if transferring or finished or not _hall_lift.can_strike():
+        return
+    transferring = true
+    # Attack is emitted from the player physics tick. Let that tick finish first.
+    _depart_on_hall_lift.call_deferred()
+
+
+func _depart_on_hall_lift() -> void:
+    _hall_lift.ride()
+    var cover := _room_cover(0.0, "heaven", HeavenHallLift.FLOOR_HOME)
+    var fade := create_tween()
+    fade.tween_interval(HeavenHallLift.FADE_START)
+    fade.tween_property(cover.material, "shader_parameter/progress", 1.0, HeavenHallLift.FADE_TIME)
+    await fade.finished
+
+    var state := _snapshot()
+    var offset: float = player.position.x - HeavenHallLift.FLOOR_HOME.x
+    state["section"] = "heaven"
+    state["entry"] = Layout.CHURCH_LIFT_ENTRY
+    state["position"] = [Layout.CHURCH_LIFT_FEET.x + offset, Layout.CHURCH_LIFT_FEET.y - player.body_half_height()]
+    state.erase("checkpoint")
+    state["room_arrival"] = true
+    var result := LevelManager.load_progress(state)
+    if result != OK:
+        _hall_lift.reset_ride()
+        transferring = false
+        hud.show_notice("电梯暂时无法抵达教堂", error_string(result))
+        _reveal_room(cover)
+
+
+func _arrive_on_church_lift() -> void:
+    transferring = true
+    _church_lift_arriving = true
+    player.set_physics_process(false)
+    var landing: Vector2 = player.position
+    var rest := _church_lift.position.y
+    var drop := 29.0
+    player.position.y -= drop
+    _church_lift.move_to(rest - drop)
+    player.camera.force_update_scroll()
+    _reveal_room(_room_cover(1.0, section, Layout.CHURCH_LIFT_FEET))
+    var lift := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    lift.tween_method(_church_lift.move_to, rest - drop, rest, 0.73)
+    lift.tween_property(player, "position", landing, 0.73)
+    await lift.finished
+    player.set_physics_process(true)
+    _church_lift_arriving = false
+    transferring = false
+
+
+func _can_board_church_lift() -> bool:
+    return not transferring and not finished and not _church_puzzle.active and player.health > 0 \
+        and _standing_on_floor(Layout.FLOOR) and absf(player.position.x - Layout.CHURCH_LIFT_FEET.x) <= 48.0
+
+
+func _board_church_lift() -> void:
+    transferring = true
+    _church_lift_boarding = true
+    player.set_physics_process(false)
+    player.velocity = Vector2.ZERO
+    player.slash.hide()
+    var rest := Layout.CHURCH_LIFT_FEET.y
+    var bottom := float(Layout.FLOOR)
+    var lift := create_tween().set_trans(Tween.TRANS_SINE)
+    lift.tween_method(_church_lift.move_to, rest, bottom, 0.84)
+    lift.tween_property(player, "position:x", Layout.CHURCH_LIFT_FEET.x, 0.18)
+    lift.tween_method(_lift_church_player, bottom, rest, 1.16)
+    await lift.finished
+    player.set_physics_process(true)
+    _church_lift_boarding = false
+    transferring = false
+
+
+func _lift_church_player(sole_y: float) -> void:
+    _church_lift.move_to(sole_y)
+    player.position.y = sole_y - player.body_half_height()
+
+
+func _turn_church_relief() -> void:
+    var turn := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    turn.tween_method(_scenery.set_church_relief_turn, 0.0, 1.0, 0.84)
+    turn.tween_callback(hud.show_notice.bind("墙壁浮雕已转开", "浮雕背面露出了钥匙孔。"))
+
+
+func _update_church_camera() -> void:
+    var camera: Camera2D = player.camera
+    var church_center := Layout.CHURCH_LIFT_FEET.x
+    var distance := absf(player.position.x - church_center)
+    var overview := 1.0 - smoothstep(160.0, 260.0, distance)
+    var follow := smoothstep(160.0, Layout.ROOM_WIDTH * 0.5, distance)
+    var viewport_size := get_viewport_rect().size
+    var panorama_size := Vector2(960, camera.limit_bottom - Layout.CHURCH_OVERVIEW_TOP)
+    var fit := viewport_size / panorama_size
+    var zoom := lerpf(1.0, minf(1.0, maxf(fit.x, fit.y)), overview)
+    camera.zoom = Vector2.ONE * zoom
+    camera.limit_top = Layout.CHURCH_OVERVIEW_TOP if overview > 0.0 else data["camera_bounds"][1]
+    camera.position.x = (church_center - player.position.x) * (1.0 - follow)
+    # Keep the floor along the bottom edge as the frame opens upward into the vault.
+    var floor_center := camera.limit_bottom - viewport_size.y * 0.5 / zoom
+    camera.position.y = floor_center - player.position.y if overview > 0.0 else 0.0
+    _scenery.set_church_overview(1.0 - smoothstep(260.0, Layout.ROOM_WIDTH * 0.5, distance))
 
 
 func _is_on_abyss_lower_floor(at: Vector2) -> bool:
@@ -365,13 +543,21 @@ func _show_room_name(room: String) -> void:
 func _move_prompt(label: Label, bottom_center: Vector2) -> void:
     var camera: Camera2D = player.camera
     var center := camera.get_screen_center_position()
-    var half_view := get_viewport_rect().size * 0.5
+    var half_view := get_viewport_rect().size * 0.5 / camera.zoom
     var margin := Vector2(8.0, 8.0)
     var target := bottom_center - Vector2(label.size.x * 0.5, label.size.y)
     label.position = target.clamp(center - half_view + margin, center + half_view - margin - label.size).round()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if _church_puzzle and not transferring and not finished:
+        if _church_puzzle.handle_input(event):
+            get_viewport().set_input_as_handled()
+            return
+        if event.is_action_pressed("move_up") and _can_board_church_lift():
+            get_viewport().set_input_as_handled()
+            _board_church_lift()
+            return
     if event.is_action_pressed("move_up") and not nearby_route.is_empty():
         get_viewport().set_input_as_handled()
         _travel(nearby_route)
@@ -381,6 +567,8 @@ func _travel(route: Dictionary) -> void:
     if finished or transferring or player.health <= 0 or not _route_unlocked(route):
         return
     if _workshop and _workshop.is_striking:
+        return
+    if _church_puzzle and _church_puzzle.active:
         return
     if route.get("theatre_curtain", false):
         if _standing_on_floor(Layout.FLOOR):
@@ -486,12 +674,19 @@ func _snapshot() -> Dictionary:
     var state := super._snapshot()
     state["section"] = section
     state["entry"] = entry
-    state["chapter_layout"] = CHAPTER_LAYOUT_VERSION
+    state["chapter_layout"] = Layout.CHAPTER_LAYOUT_VERSION
     state["profession_id"] = profession_id
     if _hall_stairs and _hall_stairs.tier > 0:
         state["heaven_hall_tier"] = _hall_stairs.tier
     else:
         state.erase("heaven_hall_tier")
+    if _hall_lift and _hall_lift.riding:
+        state["position"] = [player.position.x, HeavenHallLift.FLOOR_HOME.y - player.body_half_height()]
+    elif _church_lift_arriving:
+        state["position"] = [player.position.x, Layout.CHURCH_LIFT_FEET.y - player.body_half_height()]
+    elif _church_puzzle and (_church_puzzle.active or _church_lift_boarding):
+        var safe := _church_puzzle.safe_save_position()
+        state["position"] = [safe.x, safe.y]
     return state
 
 
@@ -525,11 +720,15 @@ func current_room() -> String:
     if section == Layout.CLINIC:
         return "08"
     if section in Layout.CHAPTER:
-        var index := clampi(floori(player.position.x / Layout.ROOM_STRIDE), 0, data["art"].size() - 1)
-        var local_x: float = player.position.x - index * Layout.ROOM_STRIDE
-        if local_x >= Layout.ROOM_WIDTH and index < data["passages"].size():
-            return data["passages"][index]["id"]
-        return data["art"][index]
+        var chapter_x: float = player.position.x - Layout.chapter_room_origin(section, 0)
+        if section == "heaven" and chapter_x < 0.0:
+            return Layout.HEAVEN_CLOISTER
+        var artwork: Array = data["art"]
+        var index := clampi(floori(chapter_x / Layout.ROOM_STRIDE), 0, artwork.size() - 1)
+        var local_x := chapter_x - index * Layout.ROOM_STRIDE
+        if local_x >= Layout.ROOM_WIDTH and index + 1 < artwork.size():
+            return "%s_%s" % [artwork[index], artwork[index + 1]]
+        return artwork[index]
     return section
 
 

@@ -7,10 +7,11 @@ const GUIDE_GRIP := 180.0
 const GRAB_RADIUS := 29.0
 const SWING_LIMIT := 0.94
 const SEGMENT_COUNT := 22
-const SEGMENT_LENGTH := LENGTH / SEGMENT_COUNT
 const CONSTRAINT_PASSES := 40
 const GRAVITY := Vector2(0, 540)
 const GRIP_SLACK := 0.02
+
+@export var rope_length := LENGTH
 
 var angle := 0.0
 var angular_velocity := 0.0
@@ -39,21 +40,12 @@ func handle() -> Vector2:
     return to_global(_points[_grip_index])
 
 
+func can_grab(hand: Vector2) -> bool:
+    return _closest_grip(hand) != -1
+
+
 func try_grab(hand: Vector2, velocity: Vector2) -> bool:
-    var local_hand := to_local(hand)
-    var closest_distance := GRAB_RADIUS * GRAB_RADIUS
-    var closest_index := -1
-    var first_segment := floori(GRIP_START / SEGMENT_LENGTH)
-    for index in range(first_segment, SEGMENT_COUNT):
-        var start := _points[index]
-        var segment := _points[index + 1] - start
-        var minimum := maxf(0.0, GRIP_START / SEGMENT_LENGTH - index)
-        var projection := (local_hand - start).dot(segment) / maxf(segment.length_squared(), 0.0001)
-        var fraction := clampf(projection, minimum, 1.0)
-        var distance := local_hand.distance_squared_to(start + segment * fraction)
-        if distance <= closest_distance:
-            closest_distance = distance
-            closest_index = index + roundi(fraction)
+    var closest_index := _closest_grip(hand)
     if closest_index == -1:
         return false
 
@@ -68,6 +60,25 @@ func try_grab(hand: Vector2, velocity: Vector2) -> bool:
     return true
 
 
+func _closest_grip(hand: Vector2) -> int:
+    var local_hand := to_local(hand)
+    var closest_distance := GRAB_RADIUS * GRAB_RADIUS
+    var closest_index := -1
+    var grip_start := GRIP_START / LENGTH * SEGMENT_COUNT
+    var first_segment := floori(grip_start)
+    for index in range(first_segment, SEGMENT_COUNT):
+        var start := _points[index]
+        var segment := _points[index + 1] - start
+        var minimum := maxf(0.0, grip_start - index)
+        var projection := (local_hand - start).dot(segment) / maxf(segment.length_squared(), 0.0001)
+        var fraction := clampf(projection, minimum, 1.0)
+        var distance := local_hand.distance_squared_to(start + segment * fraction)
+        if distance <= closest_distance:
+            closest_distance = distance
+            closest_index = index + roundi(fraction)
+    return closest_index
+
+
 func swing(delta: float, direction: float) -> void:
     angular_velocity += (-5.2 * sin(angle) + direction * 5.8 - 0.36 * angular_velocity) * delta
     angle += angular_velocity * delta
@@ -75,7 +86,7 @@ func swing(delta: float, direction: float) -> void:
         angle = clampf(angle, -SWING_LIMIT, SWING_LIMIT)
         angular_velocity *= -0.24
     # A little slack lets the loaded span bend while the grip follows the swing arc.
-    var target_radius := _grip_index * SEGMENT_LENGTH * (1.0 - GRIP_SLACK)
+    var target_radius := _grip_index * rope_length / SEGMENT_COUNT * (1.0 - GRIP_SLACK)
     _grip_radius = lerpf(_grip_radius, target_radius, 1.0 - exp(-10.0 * delta))
     _simulate(delta)
 
@@ -85,7 +96,7 @@ func settle(delta: float) -> void:
         return
     _simulate(delta)
     for index in range(1, SEGMENT_COUNT + 1):
-        var rest := Vector2(0, index * SEGMENT_LENGTH)
+        var rest := Vector2(0, index * rope_length / SEGMENT_COUNT)
         if _points[index].distance_squared_to(rest) > 9.0 or absf(_points[index].x) > 0.35:
             return
         if _points[index].distance_squared_to(_previous_points[index]) > 0.004:
@@ -110,6 +121,7 @@ func _simulate(delta: float) -> void:
         _previous_points[index] = current
 
     # Keep the anchor and the active grip pinned as the free points share length corrections.
+    var segment_length := rope_length / SEGMENT_COUNT
     for pass_index in range(CONSTRAINT_PASSES):
         var step := 1 if pass_index % 2 == 0 else -1
         var start := 0 if step == 1 else SEGMENT_COUNT - 1
@@ -121,7 +133,7 @@ func _simulate(delta: float) -> void:
                 continue
             var left_weight := 0.0 if index == 0 or index == _grip_index else 1.0
             var right_weight := 0.0 if next == _grip_index else 1.0
-            var error := (distance - SEGMENT_LENGTH) / distance
+            var error := (distance - segment_length) / distance
             var correction := segment * (1.35 * error / (left_weight + right_weight))
             _points[index] += correction * left_weight
             _points[next] -= correction * right_weight
@@ -129,7 +141,7 @@ func _simulate(delta: float) -> void:
 
 func _straighten() -> void:
     for index in range(SEGMENT_COUNT + 1):
-        _points[index] = Vector2(0, index * SEGMENT_LENGTH)
+        _points[index] = Vector2(0, index * rope_length / SEGMENT_COUNT)
         _previous_points[index] = _points[index]
     _moving = false
     queue_redraw()
@@ -145,7 +157,7 @@ func _offset(at_angle: float, length: float) -> Vector2:
 
 func _draw() -> void:
     if guide_visible:
-        var guide_length := _grip_radius if _grip_index >= 0 else GUIDE_GRIP
+        var guide_length := _grip_radius if _grip_index >= 0 else GUIDE_GRIP / LENGTH * rope_length
         for tick in range(10):
             var from := _offset(tick * 0.1, guide_length).round()
             var to := _offset(tick * 0.1 + 0.035, guide_length).round()
@@ -164,11 +176,12 @@ func _draw_rope() -> void:
     draw_polyline(_draw_points, Color("#473528"), 5)
     draw_set_transform(Vector2.ZERO)
     draw_polyline(_draw_points, Color("#bd854a"), 3)
-    for index in range(4, 31):
-        var knot := _draw_point(LENGTH * index / 31.0).round()
+    var knots := roundi(rope_length * 31.0 / LENGTH)
+    for index in range(4, knots):
+        var knot := _draw_point(float(index) / knots).round()
         draw_rect(Rect2(knot - Vector2.ONE, Vector2(2, 2)), Color("#f8d994"))
-    var wrap := _draw_point(GUIDE_GRIP).round()
-    var wrap_direction := _draw_point(GUIDE_GRIP + 4.0) - _draw_point(GUIDE_GRIP - 4.0)
+    var wrap := _draw_point(GUIDE_GRIP / LENGTH).round()
+    var wrap_direction := _draw_point((GUIDE_GRIP + 4.0) / LENGTH) - _draw_point((GUIDE_GRIP - 4.0) / LENGTH)
     draw_set_transform(wrap, Vector2.DOWN.angle_to(wrap_direction))
     draw_rect(Rect2(-3, -4, 6, 8), Color("#62422d"))
     draw_rect(Rect2(-2, -3, 3, 2), Color("#f9d587"))
@@ -181,7 +194,7 @@ func _draw_rope() -> void:
     draw_set_transform(Vector2.ZERO)
 
 
-func _draw_point(length: float) -> Vector2:
-    var segment := length / SEGMENT_LENGTH
+func _draw_point(fraction: float) -> Vector2:
+    var segment := fraction * SEGMENT_COUNT
     var index := floori(segment)
     return _draw_points[index].lerp(_draw_points[index + 1], segment - index)
