@@ -2,6 +2,7 @@ extends "res://scripts/descent/Descent.gd"
 
 const Rope := preload("res://scripts/levels/BelfryRope.gd")
 const Vine := preload("res://scripts/levels/BelfryVine.gd")
+const Crow := preload("res://scripts/levels/BelfryCrow.gd")
 const GRIP_OFFSET := Vector2(0, 13)
 const CLIMB_SPEED := 142.0
 const LANDINGS := [Layout.BELFRY_CP_WEST, Layout.BELFRY_CP_EAST, Layout.BELFRY_CP_TOWER]
@@ -16,6 +17,7 @@ const BELL_RESTRIKE_DELAY := 0.72
 @onready var backdrop: Sprite2D = $Backdrop/Sky
 @onready var bell: Sprite2D = $Architecture/Bell
 @onready var bell_chime: AudioStreamPlayer2D = $Architecture/Bell/Chime
+@onready var crows: Array[Node] = $Crows.get_children()
 
 var _vine: Vine
 var _on_rope := false
@@ -97,6 +99,8 @@ func _ring_bell() -> void:
         _bell_swing.kill()
 
     bell_chime.play()
+    for crow: Crow in crows:
+        crow.scatter()
     var direction := -1.0 if player.global_position.x <= bell.global_position.x else 1.0
     _bell_swing = create_tween().set_trans(Tween.TRANS_SINE)
     _bell_swing.tween_property(bell, "rotation_degrees", direction * 28.0, 0.14)

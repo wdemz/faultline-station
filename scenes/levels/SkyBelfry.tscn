@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/SkyBelfry.gd" id="level"]
 [ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="player"]
@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" path="res://assets/sky_belfry/weathered_masonry_atlas.png" id="masonry"]
 [ext_resource type="Texture2D" path="res://assets/sky_belfry/belfry_bell_atlas.png" id="belfry"]
 [ext_resource type="AudioStream" path="res://assets/sky_belfry/tower_bell.wav" id="chime"]
+[ext_resource type="Script" path="res://scripts/levels/BelfryCrow.gd" id="crow"]
+[ext_resource type="Texture2D" path="res://assets/sky_belfry/crow_strip.png" id="crow_texture"]
 
 [ext_resource type="Script" path="res://scripts/levels/Terrain.gd" id="terrain"]
 [ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="hud"]
@@ -200,6 +202,60 @@ position = Vector2(520, 251)
 scale = Vector2(1, 1)
 centered = false
 z_index = 0
+
+[node name="Crows" type="Node2D" parent="."]
+physics_interpolation_mode = 2
+z_index = 2
+
+[node name="WestEave" type="Sprite2D" parent="Crows"]
+position = Vector2(548, 308)
+texture = ExtResource("crow_texture")
+offset = Vector2(0, -6)
+flip_h = true
+hframes = 7
+script = ExtResource("crow")
+flight_offset = Vector2(-581, -9)
+flight_lift = 25.0
+flight_time = 3.05
+takeoff_delay = 0.12
+idle_phase = 0.46
+
+[node name="WestCrown" type="Sprite2D" parent="Crows"]
+position = Vector2(569, 275)
+texture = ExtResource("crow_texture")
+offset = Vector2(0, -6)
+flip_h = true
+hframes = 7
+script = ExtResource("crow")
+flight_offset = Vector2(-606, 8)
+flight_lift = 12.0
+flight_time = 2.9
+takeoff_delay = 0.03
+idle_phase = 1.68
+
+[node name="EastCrown" type="Sprite2D" parent="Crows"]
+position = Vector2(602, 275)
+texture = ExtResource("crow_texture")
+offset = Vector2(0, -6)
+hframes = 7
+script = ExtResource("crow")
+flight_offset = Vector2(485, 3)
+flight_lift = 15.0
+flight_time = 2.85
+takeoff_delay = 0.08
+idle_phase = 0.9
+
+[node name="EastEave" type="Sprite2D" parent="Crows"]
+position = Vector2(622, 308)
+texture = ExtResource("crow_texture")
+offset = Vector2(0, -6)
+hframes = 7
+script = ExtResource("crow")
+flight_offset = Vector2(472, 12)
+flight_lift = 22.0
+flight_time = 3.2
+takeoff_delay = 0.19
+idle_phase = 2.1
 
 [node name="BaseLeftRail" type="Sprite2D" parent="Architecture"]
 texture = SubResource("RailRegion")
