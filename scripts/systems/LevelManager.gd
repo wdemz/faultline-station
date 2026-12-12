@@ -15,6 +15,16 @@ func _ready() -> void:
         var event := InputEventKey.new()
         event.physical_keycode = OS.find_keycode_from_string(controls[action])
         InputMap.action_add_event(action, event)
+    # 方向键也映射到移动，兼容只用方向键的玩家（配置里原本只有 WASD）
+    var arrows := {
+        "move_left": KEY_LEFT, "move_right": KEY_RIGHT,
+        "move_up": KEY_UP, "move_down": KEY_DOWN,
+    }
+    for action: String in arrows:
+        if InputMap.has_action(action):
+            var arrow_event := InputEventKey.new()
+            arrow_event.physical_keycode = arrows[action]
+            InputMap.action_add_event(action, arrow_event)
 
 ## Queue dictionary state for the new scene and release the pause flag.
 func load_progress(progress: Dictionary) -> Error:

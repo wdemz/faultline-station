@@ -2,7 +2,7 @@ extends Node2D
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Player = preload("res://scripts/player/PlayerController.gd")
-const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
+const Knight = preload("res://scripts/player/Knight.gd")
 const Curtain = preload("res://scripts/descent/HeavenHallWaterCurtain.gd")
 const LIP_SHADER := preload("res://scripts/descent/HeavenLiftLip.gdshader")
 const ART := "res://assets/descent/heaven_lift/"
@@ -21,7 +21,8 @@ const LIP_Y := FLOOR_HOME.y + 14.0
 
 var riding := false
 var _player: Player
-var _pilgrim: Pilgrim
+## 升降台只用到 material 与 actor；Pilgrim 退役后玩家精灵统一是 Knight。
+var _pilgrim: Knight
 var _curtain: Curtain
 var _rear: Node2D
 var _floor: Sprite2D
@@ -33,9 +34,9 @@ var _time := 0.0
 var _shatter := SHARD_TIME
 
 
-func build(pilgrim: Pilgrim, curtain: Curtain) -> void:
-    _pilgrim = pilgrim
-    _player = pilgrim.actor
+func build(sprite: Knight, curtain: Curtain) -> void:
+    _pilgrim = sprite
+    _player = sprite.actor
     _curtain = curtain
     # Both carriages sit inside the water shader's backdrop capture.
     z_index = 2

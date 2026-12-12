@@ -6,9 +6,11 @@
     "jump_force": -465,
     "max_health": 5,
     "attack_damage": 1,
-    "attack_time": 0.25,
-    "attack_reach": 45,
-    "attack_height": 30,
+    "attack_time": 0.45,
+    "attack_reach": 120,
+    "attack_height": 68,
+    "attack_offset_y": -18,
+    "attack_hit_at": 0.52,
     "hurt_time": 0.23,
     "invulnerable_time": 0.9,
     "knockback": 230,
@@ -22,7 +24,8 @@
     "contact_damage": 1,
     "gravity": 1500,
     "max_fall_speed": 750,
-    "hit_flash": 0.14
+    "hit_flash": 0.14,
+    "scale": 2.0
   },
   "controls": {
     "move_left": "A",

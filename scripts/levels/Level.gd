@@ -89,6 +89,7 @@ func _populate() -> void:
         enemy.position = Config.point(entry["position"])
         enemy.patrol = Config.point(entry["patrol"])
         enemy.enemy_type = entry["type"]
+        enemy.scale_override = float(entry.get("scale", 0.0))
         _style_enemy(enemy)
         $Entities.add_child(enemy)
     for entry: Dictionary in data["items"]:

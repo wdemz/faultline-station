@@ -115,6 +115,11 @@ const CHAPTER := {
     "abyss": ["09", "10", "11", "12"],
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
+## 敌人整体倍率（立绘 + 碰撞一起缩放）：越往深处，守卫越大。
+## 改这里就能调三个章节的体型，0 或缺省表示用 gameplay.json 的 enemy.scale。
+## 当前 DescentLayout 里没有 _enemy() 调用（敌人已在 13a2dcc 移除），
+## 这张表先留着，等敌人重新布点时直接生效。
+const ENEMY_SCALE := {"heaven": 2.0, "mortal": 2.5, "abyss": 3.0}
 const ROOMS := [BELFRY, "S3", HEAVEN_HALL, "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
     WORKSHOP, CLINIC, "return", "bridge_gate"]
 

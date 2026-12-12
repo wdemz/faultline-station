@@ -15,12 +15,17 @@ var facing := 1.0
 var state := State.IDLE
 var components: Array[Component] = []
 var attack_left := 0.0
+## 本次攻击是否已经结算过伤害。伤害不在按下按键的瞬间结算，而是等挥剑动画
+## 走到 attack_hit_at 那一刻才判定，见 _physics_process 里的注释。
+var _hit_done := true
 var hurt_left := 0.0
 var immunity_left := 0.0
 var ground_motion: Callable
 var following_ground_path := false
 
 @onready var visual: Node2D = $Visual
+## Knight 精灵自带剑身，这里的 slash 只保留给谜题脚本操作（锤子提示等），
+## 不再参与画面表现，见 _update_state 末尾的说明。
 @onready var slash: Polygon2D = $Slash
 @onready var camera: Camera2D = $Camera2D
 
@@ -47,6 +52,14 @@ func _physics_process(delta: float) -> void:
     immunity_left = maxf(0.0, immunity_left - delta)
     hurt_left = maxf(0.0, hurt_left - delta)
     attack_left = maxf(0.0, attack_left - delta)
+    # 挥剑动画走到 attack_hit_at 那一刻才结算伤害。原来在按下按键的瞬间就结算，
+    # 那时画面还停在蓄力帧，剑根本没伸出去，手感上就是「还没砍就掉血」。
+    # attack_left 已经归零说明这一帧就是最后机会，即使卡顿跳过了阈值也要结算。
+    if not _hit_done:
+        var span := maxf(float(tuning["attack_time"]), 0.01)
+        if attack_left <= 0.0 or 1.0 - attack_left / span >= float(tuning.get("attack_hit_at", 0.0)):
+            _hit_done = true
+            _resolve_hit()
     velocity.y = minf(velocity.y + float(tuning["gravity"]) * delta, tuning["max_fall_speed"])
     var input := {
         "x": Input.get_axis("move_left", "move_right"),
@@ -95,13 +108,20 @@ func _install(id: String) -> void:
             return a.priority() > b.priority()
         )
 
-## Query only enemy bodies inside a rectangle in front of the player.
+## 起手：只启动计时与动画，伤害留到 _resolve_hit 结算。
+## 判定框的尺寸与位置全部来自 gameplay.json 的 attack_reach / attack_height /
+## attack_offset_y，改手感只改那几个数，不要在这里写死。
 func _attack() -> void:
     attack_left = tuning["attack_time"]
+    _hit_done = false
     attack_started.emit()
+
+## 挥剑动画走到位时，查询身前矩形内的敌人并结算伤害。
+func _resolve_hit() -> void:
     var shape := RectangleShape2D.new()
     shape.size = Vector2(tuning["attack_reach"], tuning["attack_height"])
-    var center := global_position + Vector2(facing * shape.size.x / 2.0, 0)
+    var center := global_position + Vector2(facing * shape.size.x / 2.0,
+        float(tuning.get("attack_offset_y", 0)))
     var query := PhysicsShapeQueryParameters2D.new()
     query.shape = shape
     query.transform = Transform2D(0.0, center)
@@ -116,6 +136,7 @@ func take_damage(amount: int, source_x: float) -> void:
     immunity_left = tuning["invulnerable_time"]
     hurt_left = tuning["hurt_time"]
     attack_left = 0.0
+    _hit_done = true
     var away := signf(global_position.x - source_x)
     velocity = Vector2((away if away != 0.0 else -facing) * float(tuning["knockback"]), tuning["hurt_lift"])
     set_health(health - amount)
@@ -148,6 +169,7 @@ func respawn(at: Vector2) -> void:
     velocity = Vector2.ZERO
     state = State.IDLE
     attack_left = 0.0
+    _hit_done = true
     hurt_left = 0.0
     immunity_left = tuning["invulnerable_time"]
     components.clear()
@@ -179,6 +201,6 @@ func _update_state() -> void:
         state = State.IDLE
     visual.scale.x = facing
     visual.modulate = Color("#ff9795") if state == State.HURT else Color.WHITE
+    # 挥剑表现改由 Knight 精灵的 attack 图集承担，slash 多边形不再显示；
+    # 它仍保留节点与属性，因为谜题脚本会操作 slash 的显隐与透明度。
     slash.scale.x = facing
-    slash.visible = state == State.ATTACK
-

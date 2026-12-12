@@ -3,7 +3,7 @@ extends "res://scripts/levels/Level.gd"
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
-const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
+const Knight = preload("res://scripts/player/Knight.gd")
 const Sentinel = preload("res://scripts/descent/Sentinel.gd")
 const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
 const AnatomyFloor = preload("res://scripts/descent/AnatomyFloor.gd")
@@ -13,7 +13,7 @@ const HeavenHallLift = preload("res://scripts/descent/HeavenHallLift.gd")
 const ChurchLiftPlatform = preload("res://scripts/descent/ChurchLiftPlatform.gd")
 const ChurchRopePuzzle = preload("res://scripts/descent/ChurchRopePuzzle.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
-const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
+const KNIGHT_SHEET = preload("res://assets/descent/player/knight_idle2_sheet.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
 const SAVE_SHRINE = preload("res://scenes/items/DescentSaveShrine.tscn")
 const RELICS := {
@@ -147,11 +147,10 @@ func _ready() -> void:
     _update_passage_camera()
     for shape in player.visual.get_children():
         shape.hide()
-    var sprite := Pilgrim.new()
+    var sprite := Knight.new()
     sprite.actor = player
     sprite.dust_tint = Color(Layout.PALETTE[data["realm"]], 0.47)
-    sprite.texture = PILGRIM_SHEET
-    sprite.hframes = 4
+    sprite.texture = KNIGHT_SHEET
     player.visual.add_child(sprite)
     if section == Layout.HEAVEN_HALL:
         var water_curtain := HeavenHallWaterCurtain.new()
@@ -163,6 +162,8 @@ func _ready() -> void:
         add_child(_hall_lift)
         _hall_lift.build(sprite, water_curtain)
         player.attack_started.connect(_try_heaven_hall_lift)
+    # 挥剑改由 Knight 精灵的 attack 图集表现，slash 多边形不再显示；
+    # 这里保留上色调用，因为谜题脚本仍会操作 slash 的显隐与透明度。
     player.slash.color = Color("#f8ddad99")
     _style_interface()
     if _hall_lift:
@@ -740,7 +741,12 @@ func _style_enemy(enemy: Node2D) -> void:
     sprite.actor = enemy as CharacterBody2D
     sprite.texture = SENTINEL_SHEET
     sprite.hframes = 4
-    sprite.position.y = -2
+    # 像素画放大必须用最近邻，否则边缘会糊。
+    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    # 脚底锚点：sentinel 每帧 38×32，不透明像素到第 29 行（贴图中线以上 14 像素）。
+    # 让这一行正好落在碰撞体底边（body 半高 12.5），倍率再大脚也不会浮空或陷地——
+    # BasicEnemy._apply_scale 会把 position 一起乘以倍率，公式对得上。
+    sprite.position.y = -1.5
     visual.add_child(sprite)
 
 
