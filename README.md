@@ -4,7 +4,7 @@
 
 ## 运行
 
-使用 Godot 4.7.2 导入本目录中的 `project.godot`，按 F5 从云上钟楼的石像桥台开始。也可在本目录执行 `godot --path .`。项目使用 Compatibility 渲染器，逻辑分辨率 640 × 360，默认窗口 1280 × 720。
+使用 Godot 4.7.2 导入本目录中的 `project.godot`，按 F5 或执行 `godot --path .` 直接进入卡农舞者 Boss 战。要从序章开始，打开 [SkyBelfry.tscn](scenes/levels/SkyBelfry.tscn) 按 F6。项目使用 Compatibility 渲染器，逻辑分辨率 640 × 360，默认窗口 1280 × 720。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -48,13 +48,13 @@
 
 ## 赐器室 · 卡农舞者
 
-单独试玩可在 Godot 打开 [Treasury.tscn](scenes/levels/Treasury.tscn) 按 F6。从开关旁向右走，进入皇冠台座周围 3 米，舞者就会苏醒。也可以先按 W 启动琴键。
+进入 [琴厅](scenes/levels/Treasury.tscn) 即开战。默认开局站在舞者左侧的白键上，面朝核心。按空格跳起并按 J 即可命中，首个窗口持续 1.2 秒。
 
-- **引身**　站在舞者身边未亮的白键上至少一秒。等她带你转身，在核心发光的 1.2 秒内面向她跳起按 J。累计命中 3 次进入变奏。带位时移动、跳跃或冲刺都能脱离。
+- **引身**　每轮第 6 拍舞者转身亮出核心，累计命中 3 次进入变奏。站在她身边未亮的白键上至少一秒，还会触发引身带位，可用移动、跳跃或冲刺脱离。
 - **变奏**　每 8 拍有 16 个音符，站在白键上可以安全穿过。随后亮相 3 秒，靠近并面向核心按 J。这个阶段累计命中 6 次，或完整避开 3 段旋律，即可进入邀舞。
 - **合奏**　走到她伸出的手边，每 8 拍踩中标亮的白键。跳跃、冲刺或走开可退出，重新接触即可继续。完成尾声的 4 段合奏后，在白键上拾取宝石皇冠。回台座旁按 E 可合奏全曲，按 S 返回断拱廊。
 
-使用 `godot --path . --headless --fixed-fps 60 --script res://tests/treasury_canon_test.gd` 运行交互测试。命令末尾加 `-- --proximity` 可以测试不按开关直接靠近台座的路径。
+使用 `godot --path . --headless --fixed-fps 60 --script res://tests/treasury_canon_test.gd` 测试直接开战、首次命中、三阶段交互和谢幕奖励。
 
 ## Faultline Station 原型
 

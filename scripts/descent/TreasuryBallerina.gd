@@ -16,7 +16,7 @@ const RIGHT_WRIST := Vector2(1407, 621)
 const KNEE := Vector2(1281, 774)
 const CHEST := Vector2(1292, 576) - WAIST
 
-enum Pose {SLEEP, AWAKEN, REST, PREPARE, HOP, TURN, SIDE, BOW, POINT, HIGH, LOW, SPOTLIGHT, INVITE, DUET}
+enum Pose {REST, PREPARE, HOP, TURN, SIDE, BOW, POINT, HIGH, LOW, SPOTLIGHT, INVITE, DUET}
 
 var _rig := Node2D.new()
 var _upper: Node2D
@@ -153,14 +153,6 @@ func animate(pose: Pose, facing: float, progress: float, exposed: bool, feedback
     _kick.rotation = 0.0
     _head.rotation = sin(feedback * PI) * 0.17
     match pose:
-        Pose.SLEEP, Pose.AWAKEN:
-            var unfold := smoothstep(0.0, 1.0, progress) if pose == Pose.AWAKEN else 0.0
-            _head.rotation = 0.38 * (1.0 - unfold)
-            _skirt.scale.x = lerpf(0.5, 1.0, unfold)
-            _left.rotation = lerpf(-1.01, -0.44, unfold) + 0.77 * arc
-            _right.rotation = lerpf(0.76, 0.47, unfold) - 1.79 * arc
-            _right_elbow.rotation = -0.55 * arc
-            _right_wrist.rotation = -1.12 * arc
         Pose.PREPARE:
             _rig.position.y = -3.0 * arc
             _left.rotation = -0.09

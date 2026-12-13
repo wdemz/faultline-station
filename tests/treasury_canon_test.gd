@@ -60,22 +60,22 @@ func _stand(key: int) -> void:
 
 func _run() -> void:
     initial_scale_mode = root.content_scale_mode
-    level = load("res://scenes/levels/Treasury.tscn").instantiate()
+    var entry: String = ProjectSettings.get_setting("application/run/main_scene")
+    assert(entry == "res://scenes/levels/Treasury.tscn")
+    level = load(entry).instantiate()
     root.add_child(level)
     player = level.player
     room = level._treasury
     boss = room._canon
     room.crown_collected.connect(func(): crowns += 1)
+    _check(boss.phase == boss.Phase.INTRO and boss._running and boss._core_open(),
+        "playable at scene creation without input")
+    _check(is_equal_approx(room.dance_focus(), 1.0) and is_equal_approx(boss._core_until, 1.2),
+        "full stage view and first window at time zero")
     await _frames(6)
     _check(root.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS, "native treasury rendering")
-    if "--proximity" not in OS.get_cmdline_user_args():
-        _check(room.press_switch(), "piano switch")
-    await _frames(100)
-    _check(boss.phase == boss.Phase.DORMANT and not boss._running, "stay asleep outside 3 m")
-    await _walk_to(boss._pedestal.x + 38.0)
-    _check(room._awake and boss.phase == boss.Phase.PRELUDE, "wake on approach")
-    await _until(func(): return boss.phase == boss.Phase.INTRO, "intro")
-    _check(room._pressed in boss._white and room._pressed != boss.goal_key, "wrong white")
+    _check(room._pressed == boss.goal_key and player.is_on_floor(), "start on safe white")
+    await _check_direct_start()
     await _check_reminders()
     await _reach_variation()
     await _check_core_route()
@@ -91,6 +91,24 @@ func _run() -> void:
     while Time.get_ticks_msec() < deadline:
         await process_frame
     quit(1 if failed else 0)
+
+
+func _check_direct_start() -> void:
+    Input.action_press("jump")
+    await _tap("attack")
+    Input.action_release("jump")
+    await _until(func(): return boss._core_damage == 1, "opening jump hit from spawn", 28)
+    await _until(func(): return not boss._core_open(), "opening ends", 75)
+    await _until(func(): return boss._core_open(), "next exposure without a mistake", 300)
+    _check(is_equal_approx(boss._elapsed, boss.PHRASE * boss.Score.TICK_SECONDS),
+        "next window on beat six")
+    player.position.x = room.position.x - 80.0
+    await _frames(3)
+    _check(not boss._running and not boss.visible, "leave stage")
+    await _stand(boss._nearest_key(boss._white, 555.0))
+    _check(absf(boss._room_player().x - boss._pedestal.x) > 3.0 * boss.PIXELS_PER_METER
+        and boss.phase == boss.Phase.INTRO and boss._core_open(), "entry outside 3 m")
+    print("PASS  direct start, opening jump hit, automatic next window, door entry")
 
 
 func _check_reminders() -> void:
@@ -156,7 +174,7 @@ func _reach_variation() -> void:
     Input.action_release("jump")
     await _until(func(): return boss._core_damage == 3, "third contact during second exposure", 30)
     await _until(func(): return boss.phase == boss.Phase.VARIATION, "variation")
-    print("PASS  wake, correction, timing, three jump hits")
+    print("PASS  correction, timing, three jump hits")
 
 
 func _check_core_route() -> void:

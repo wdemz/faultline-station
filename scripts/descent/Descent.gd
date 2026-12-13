@@ -80,7 +80,7 @@ func _level_data() -> Dictionary:
         _migrate_workshop_progress()
     var layout := Layout.build(section, entry)
     if start_at_piano and progress.is_empty():
-        layout["spawn"] = [Layout.TREASURY_START_X + TreasuryPuzzle.PIANO_SWITCH.x,
+        layout["spawn"] = [Layout.TREASURY_START_X + TreasuryPuzzle.CROWN_PEDESTAL.x,
             Layout.FLOOR - Layout.CHECKPOINT_HEIGHT]
     _passage_barriers = layout["passage_barriers"]
     var saved_layout: int = int(progress.get("chapter_layout", 0))
@@ -210,7 +210,8 @@ func _ready() -> void:
         _treasury.name = "TreasuryPuzzle"
         add_child(_treasury)
         _treasury.build(player, progress)
-        _treasury.awakened.connect(hud.show_notice.bind("琴键苏醒", "靠近皇冠台座，跟着琴键的亮光踏步。"))
+        if _treasury_view:
+            _frame_treasury(player.camera)
         _treasury.gravity_flipped.connect(hud.show_notice.bind("重力反转", "沿天花板走向中央神器。"))
         _treasury.artifact_touched.connect(_depart_through_treasury_circle, CONNECT_DEFERRED)
         _treasury.crown_collected.connect(_treasury_crown_collected)
@@ -642,7 +643,6 @@ func _frame_treasury(camera: Camera2D) -> void:
     var view_size := get_viewport_rect().size
     var fit := view_size / frame.size
     var zoom := maxf(fit.x, fit.y)
-    # The two-beat rise brings the dancer and the black-key line into view.
     var focus := _treasury.dance_focus() if _treasury else 0.0
     zoom *= 1.0 + focus
     var half_view := view_size * 0.5 / zoom
@@ -704,19 +704,14 @@ func _update_treasury_prompt() -> void:
         _treasury_canon_hint.reset_size()
         _treasury_canon_hint.scale = Vector2.ONE / player.camera.zoom
         _move_prompt(_treasury_canon_hint, _treasury.canon_hint_point())
-    var lever := TreasuryPuzzle.PIANO_SWITCH
-    if _treasury.piano_switch_available():
-        _treasury_switch_hint.text = "W  启动琴键"
-    elif _treasury.gravity_switch_available():
-        _treasury_switch_hint.text = "W  反转重力"
-        lever = TreasuryPuzzle.SWITCH
-    else:
+    if not _treasury.gravity_switch_available():
         _treasury_switch_hint.hide()
         return
+    _treasury_switch_hint.text = "W  反转重力"
     _treasury_switch_hint.show()
     _treasury_switch_hint.reset_size()
     _treasury_switch_hint.scale = Vector2.ONE / player.camera.zoom
-    _move_prompt(_treasury_switch_hint, _treasury.to_global(lever - Vector2(0, 33)))
+    _move_prompt(_treasury_switch_hint, _treasury.to_global(TreasuryPuzzle.SWITCH - Vector2(0, 33)))
 
 
 func _treasury_crown_collected() -> void:
@@ -749,7 +744,7 @@ func _quit_treasury() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
     if _treasury and not transferring and not finished and not event.is_echo():
-        if (event.is_action_pressed("move_up") and _treasury.press_switch()) \
+        if (event.is_action_pressed("move_up") and _treasury.press_gravity_switch()) \
                 or _treasury.handle_canon_choice(event):
             get_viewport().set_input_as_handled()
             return

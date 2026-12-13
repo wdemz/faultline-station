@@ -10,7 +10,7 @@ const WHITE := Color("#fff3d6")
 const BEAT := Score.TICKS_PER_BEAT
 const HALF := BEAT / 2
 const PHRASE := 8 * BEAT
-const WAKE := 2 * BEAT
+const INTRO_EXPOSURE := 5 * BEAT  # Beat six, counted from zero.
 const HALF_SECONDS := Score.BEAT_SECONDS * 0.5
 const SPOTLIGHT := 4 * BEAT
 const SPOTLIGHT_SECONDS := SPOTLIGHT * Score.TICK_SECONDS
@@ -33,7 +33,7 @@ const NOTE_MARKS := [
     Rect2(0, -8, 2, 12), Rect2(2, -8, 4, 2), Rect2(5, -6, 2, 3), Rect2(-5, 1, 6, 4),
 ]
 
-enum Phase {DORMANT, PRELUDE, INTRO, VARIATION, INVITE, DUET, BOW, REWARD, CLEARED}
+enum Phase {INACTIVE, INTRO, VARIATION, INVITE, DUET, BOW, REWARD, CLEARED}
 
 signal crown_collected
 
@@ -43,7 +43,7 @@ class Note:
     var born: float
     var life := 1.9
 
-var phase := Phase.DORMANT
+var phase := Phase.INACTIVE
 var key_glows: Dictionary[int, float] = {}
 var safe_keys: Array[int] = []
 var goal_key := -1
@@ -139,7 +139,7 @@ func configure(keys: PackedVector2Array, black: Array[int], white: Array[int],
     _figure.position = _pedestal
     _figure.scale = Vector2.ONE * DANCER_SCALE
     add_child(_figure)
-    _figure.animate(Pose.SLEEP, 1.0, 0.0, false, 0.0)
+    _figure.animate(Pose.REST, 1.0, 0.0, false, 0.0)
     _player.attack_hit_frame.connect(_on_player_attack)
     if _progress.get(CLEARED_FLAG) == true:
         _restore_reward()
@@ -159,19 +159,17 @@ func _restore_reward() -> void:
         _section_start = -BEAT - 1
 
 
-func update_encounter(delta: float, in_room: bool, awake: bool, player_key: int) -> void:
+func update_encounter(delta: float, in_room: bool, player_key: int) -> void:
     visible = in_room
-    if not in_room or not awake:
+    if not in_room:
         if _running:
             _stop()
         return
     _player_key = player_key
+    if phase == Phase.INACTIVE:
+        _start(false)
     match phase:
-        Phase.DORMANT:
-            if not near_pedestal():
-                return
-            _start(false)
-        Phase.PRELUDE, Phase.INTRO:
+        Phase.INTRO:
             _track_intro_keys(delta)
         Phase.INVITE:
             _track_invitation()
@@ -230,10 +228,11 @@ func _start(replay: bool) -> void:
         _figure.position = _keys[_correct_white]
         _enter_invite(0)
     else:
-        phase = Phase.PRELUDE
-        _figure.position = _pedestal
-        _face_player()
-        _set_pose(Pose.AWAKEN, WAKE * Score.TICK_SECONDS)
+        # Join the live score on its first playable window, already on the keyboard.
+        phase = Phase.INTRO
+        _section_start = -INTRO_EXPOSURE
+        goal_key = _correct_white
+        _figure.position = _keys[_nearest_key(_white, _pedestal.x + PIXELS_PER_METER)]
     _on_tick(0)
     _next_tick = 1
 
@@ -246,23 +245,18 @@ func _stop() -> void:
     _core_until = -1.0
     _feedback_left = 0.0
     _guiding = false
-    _pose = Pose.REST if _progress.get(CLEARED_FLAG) == true else Pose.SLEEP
+    _pose = Pose.REST
     _figure.position = _pedestal
     _figure.animate(_pose, _facing, 0.0, false, 0.0)
     if _progress.get(CLEARED_FLAG) == true:
         _restore_reward()
     else:
-        phase = Phase.DORMANT
+        phase = Phase.INACTIVE
 
 
 func _on_tick(tick: int) -> void:
     if tick % BEAT == 0:
-        if phase == Phase.PRELUDE and tick == WAKE:
-            phase = Phase.INTRO
-            _section_start = tick
-            _set_pose(Pose.REST)
-            goal_key = _correct_white
-        elif phase == Phase.INTRO and _core_damage >= INTRO_CORE and not _core_open():
+        if phase == Phase.INTRO and _core_damage >= INTRO_CORE and not _core_open():
             _enter_variation(tick)
         elif phase == Phase.VARIATION and _core_damage >= VARIATION_CORE and not _core_open():
             _enter_invite(tick)
@@ -272,8 +266,6 @@ func _on_tick(tick: int) -> void:
             _enter_invite(tick, true)
     var local := tick - _section_start
     match phase:
-        Phase.PRELUDE:
-            _play_score(PHRASE - WAKE + local)
         Phase.INTRO:
             _intro_tick(local % PHRASE)
             _play_score(local % PHRASE)
@@ -297,11 +289,6 @@ func _on_tick(tick: int) -> void:
                 _stop_audio()
 
 
-func near_pedestal() -> bool:
-    var at_floor := Vector2(_pedestal.x, _floor - _player.body_half_height())
-    return _room_player().distance_to(at_floor) <= 3.0 * PIXELS_PER_METER
-
-
 func _idle_on_beat(local: int) -> void:
     if local % BEAT == 0:
         _face_player()
@@ -315,10 +302,6 @@ func _track_intro_keys(delta: float) -> void:
     if _player_key != _last_key:
         _wrong_white_time = 0.0
     _wrong_white_time = _wrong_white_time + delta if wrong_white and close else 0.0
-    # A player already waiting at the end of the rise can join on beat two.
-    if phase == Phase.PRELUDE:
-        _last_key = _player_key
-        return
     if _player_key == _last_key:
         return
     _last_key = _player_key
@@ -338,8 +321,13 @@ func _intro_tick(local: int) -> void:
             _step_toward_player((local - BEAT - HALF) / HALF)
         if local == 4 * BEAT:
             _guide_player()
-        if local == 5 * BEAT:
-            _release_player()
+    elif local == 4 * BEAT:
+        _face_player()
+        _set_pose(Pose.TURN, Score.BEAT_SECONDS)
+        return
+    # An unassisted turn exposes the same gear. A missed key is never required.
+    if local == INTRO_EXPOSURE:
+        _finish_turn()
     if local == 7 * BEAT and _wrong_black_count >= 2 and _player_key in _black:
         _prepare_reminder()
     if _approach.is_empty() and _reminder_key < 0 and not _core_open() and _pose != Pose.POINT:
@@ -377,7 +365,7 @@ func _guide_player() -> void:
     _set_pose(Pose.TURN, Score.BEAT_SECONDS)
 
 
-func _release_player() -> void:
+func _finish_turn() -> void:
     if _guiding:
         _update_guidance()
     _approach.clear()
@@ -648,7 +636,7 @@ func has_choices() -> bool:
 
 
 func pedestal_crown_hidden() -> bool:
-    # The painted crown sits on the same slab as the sleeping dancer.
+    # The painted crown shares the dancer's pedestal after the bow.
     return _reward_released or (visible and _figure.position.distance_to(_pedestal) < 6.0)
 
 
@@ -859,10 +847,6 @@ func _make_gear_click() -> AudioStreamWAV:
 
 func status_text() -> String:
     match phase:
-        Phase.DORMANT:
-            return "靠近皇冠台座"
-        Phase.PRELUDE:
-            return "卡农  ·  舞者苏醒"
         Phase.INTRO:
             if _core_open():
                 return "跳起按 J · 发条核心  %d/%d" % [_core_damage, INTRO_CORE]
@@ -874,7 +858,7 @@ func status_text() -> String:
                 return "保持站位  ·  等她引你转身"
             if _wrong_white_time > 0.0:
                 return "在这里停留一秒"
-            return "在她身边未亮的白键上停步  ·  核心 %d/%d" % [_core_damage, INTRO_CORE]
+            return "转身后跳起按 J  ·  核心 %d/%d" % [_core_damage, INTRO_CORE]
         Phase.VARIATION:
             if _core_open():
                 return "按 J · 发条核心  %d/%d" % [_core_damage, VARIATION_CORE]
