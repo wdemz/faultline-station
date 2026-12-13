@@ -51,6 +51,17 @@ const WALK_CELL_H := 104
 const WALK_BASELINE_Y := 99
 const WALK_FOOT_CX := 48.0
 
+## 跳跃序列帧（8 帧，每格 96×104，脚底基线 y=99，脚底重心 x=48）
+## 顺序：蓄力 / 离地 / 上升 / 最高点 / 下落 / 落地压身 / 回弹 / 待机。
+const JUMP_SHEET := preload("res://assets/descent/player/knight_jump_sheet.png")
+const JUMP_FRAMES := 8
+const JUMP_CELL_W := 96
+const JUMP_CELL_H := 104
+const JUMP_BASELINE_Y := 99
+const JUMP_FOOT_CX := 48.0
+## 整套跳跃动作在空中走完的时长（秒），越小帧切得越快。
+const JUMP_SPAN := 0.6
+
 ## 步幅校准：一个循环约 2 步，每步跨 WALK_STEP_PX 像素。
 ## 播放速率由角色实际速度反推，让脚频跟着位移走，避免"缩地成寸/滑步"。
 ## 若觉得步子迈得太大/太小，只调 WALK_STEP_PX（越小脚迈得越快）。
@@ -74,6 +85,8 @@ var _elapsed := 0.0
 var _walk_phase := 0.0  # 行走循环相位，0..1；起步归零
 var _was_running := false
 var _fall_speed := 0.0
+var _jump_clock := 0.0  # 跳跃动作进度 0..1；进入 JUMP 状态时归零
+var _was_jump := false  # 上一帧是否处于 JUMP，用于起步归零
 var _compression := 0.0
 ## 攻击动画的播放进度（0..1）。只在进入攻击状态时归零。
 var _attack_clock := 0.0
@@ -240,6 +253,17 @@ func _play_animation(delta: float) -> void:
 		_attack_clock = 0.0
 	_attacking = attacking
 	if not attacking:
+		var jumping := actor.state == State.JUMP
+		if jumping and not _was_jump:
+			_jump_clock = 0.0  # 每次起跳从第 0 帧开始，避免切回时相位跳变
+		_was_jump = jumping
+		if jumping:
+			if texture != JUMP_SHEET:
+				texture = JUMP_SHEET
+				_apply_layout(JUMP_CELL_W, JUMP_CELL_H, JUMP_BASELINE_Y, JUMP_FOOT_CX, JUMP_FRAMES)
+			_jump_clock = minf(_jump_clock + delta / JUMP_SPAN, 1.0)
+			frame = int(_jump_clock * float(JUMP_FRAMES)) % JUMP_FRAMES
+			return
 		var running := actor.state == State.RUN
 		if running and not _was_running:
 			_walk_phase = 0.0  # 每次起步从第 0 帧开始，避免切回时相位跳变
