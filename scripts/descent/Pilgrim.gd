@@ -46,7 +46,8 @@ func _physics_process(delta: float) -> void:
         _shadow.hide()
         return
 
-    var feet := actor.global_position + Vector2(0.0, _feet_y)
+    var down := actor.gravity_sign()
+    var feet := actor.global_position + Vector2(0.0, _feet_y * down)
     var grounded := actor.is_grounded()
     _place_shadow(feet, grounded)
     _compression = move_toward(_compression, 0.0, delta * 0.9)
@@ -54,13 +55,15 @@ func _physics_process(delta: float) -> void:
         if _fall_speed > 135.0:
             var impact := smoothstep(135.0, 390.0, _fall_speed)
             _compression = lerpf(0.045, 0.115, impact)
-            _dust.global_position = (feet + Vector2(2.0 * actor.facing, -1.0)).round()
+            _dust.global_position = (feet + Vector2(2.0 * actor.facing, -down)).round()
+            _dust.direction = Vector2(0.0, -down)
+            _dust.gravity = Vector2(0.0, 42.0 * down)
             _dust.reset_physics_interpolation()
             _dust.amount = roundi(lerpf(3.0, 7.0, impact))
             _dust.restart()
         _fall_speed = 0.0
     else:
-        _fall_speed = maxf(actor.velocity.y, 0.0)
+        _fall_speed = maxf(actor.velocity.y * down, 0.0)
 
 
 func _place_shadow(feet: Vector2, grounded: bool) -> void:
@@ -75,11 +78,11 @@ func _place_shadow(feet: Vector2, grounded: bool) -> void:
     if not _shadow.visible:
         return
 
-    var distance := clampf((floor_y - feet.y) / SHADOW_REACH, 0.0, 1.0)
+    var distance := clampf((floor_y - feet.y) * actor.gravity_sign() / SHADOW_REACH, 0.0, 1.0)
     var radius := lerpf(13.0, 18.0, distance)
     var left := radius if projected_stair else _shadow_radius(Vector2(x, floor_y), -radius)
     var right := radius if projected_stair else _shadow_radius(Vector2(x, floor_y), radius)
-    _shadow.global_position = Vector2(x + (right - left) * 0.5, floor_y + 0.75)
+    _shadow.global_position = Vector2(x + (right - left) * 0.5, floor_y + 0.75 * actor.gravity_sign())
     _shadow.global_scale = Vector2((left + right) / 48.0, lerpf(6.0, 10.0, distance) / 48.0)
     _shadow.self_modulate = Color(0.036, 0.043, 0.064, 0.74 * pow(1.0 - distance, 1.6))
 
@@ -94,10 +97,11 @@ func _shadow_radius(center: Vector2, radius: float) -> float:
 
 
 func _floor_below(at: Vector2, reach: float) -> float:
-    var query := PhysicsRayQueryParameters2D.create(at - Vector2(0, 5),
-        at + Vector2(0, reach), actor.collision_mask)
+    var down := Vector2(0.0, actor.gravity_sign())
+    var query := PhysicsRayQueryParameters2D.create(at - down * 5.0,
+        at + down * reach, actor.collision_mask)
     var hit := actor.get_world_2d().direct_space_state.intersect_ray(query)
-    if hit.is_empty() or hit["normal"].y > -0.65:
+    if hit.is_empty() or hit["normal"].dot(down) > -0.65:
         return INF
     return hit["position"].y
 

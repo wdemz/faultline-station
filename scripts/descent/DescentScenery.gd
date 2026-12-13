@@ -1,5 +1,6 @@
 extends Node2D
 ## Keep walkable scenery in world space while recessed walls pan with the camera.
+const TreasuryPuzzle = preload("res://scripts/descent/TreasuryPuzzle.gd")
 const ART := "res://assets/descent/parallax/"
 const DETAILS := "res://assets/descent/details/"
 const CUTOUTS := "res://assets/descent/cutouts/"
@@ -105,7 +106,6 @@ var theatre_exterior: Sprite2D
 var theatre_curtain: ShaderMaterial
 var _broken_arcade: Sprite2D
 var _arcade_end_wall: Sprite2D
-var _treasury_pier: Sprite2D
 var _church_overview: Sprite2D
 var _church_pier: Array[Sprite2D] = []
 var _church_reliefs: Array[ChurchRelief] = []
@@ -137,6 +137,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
     for index in artwork.size():
         var art: String = artwork[index]
         var room_origin := Vector2(Layout.chapter_room_origin(data["section"], index), 0)
+        if art == "03" and has_church:
+            var panorama := _sprite(TreasuryPuzzle.PANORAMA, room_origin + TreasuryPuzzle.ART_ORIGIN, -6)
+            panorama.name = "TreasuryPanorama"
+            panorama.scale = TreasuryPuzzle.ART_SCALE
+            panorama.material = null
+            continue
         var room_floor_light := floor_light
         if stacked_abyss and art != "12":
             room_origin.y = Layout.CELLAR_TOP
@@ -164,7 +170,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             sample_origin.y -= 30.0
             back_path = ART + "B1/far_unlit.png"
         var left_blend := Layout.PASSAGE_BLEND if has_chapter_rooms and room_origin.x > 0 and art not in ["07", "12"] else 0
-        var blend_right := has_chapter_rooms and index < artwork.size() - 1 and art != "03"
+        var blend_right := has_chapter_rooms and index < artwork.size() - 1
         var right_blend := Layout.PASSAGE_BLEND if blend_right else 0
         var origin := room_origin - Vector2(left_blend, 0)
         sample_origin.x -= left_blend
@@ -256,8 +262,6 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
                     heaven_hall_pier = foreground
                 elif art == "02" and has_church:
                     _church_pier.append(foreground)
-                elif art == "03":
-                    _treasury_pier = foreground
         if art == "12":
             _anatomy_props = ANATOMY_THEATRE_PROPS.instantiate() as AnatomyTheatreProps
             _anatomy_props.position = room_origin
@@ -428,8 +432,6 @@ func show_treasury_approach(visible_from_arcade: bool) -> void:
     if _arcade_end_wall:
         _broken_arcade.visible = visible_from_arcade
         _arcade_end_wall.visible = visible_from_arcade
-    if _treasury_pier:
-        _treasury_pier.visible = not visible_from_arcade
 
 
 func set_theatre_curtain_open(curtain_open: bool, animate := true) -> void:

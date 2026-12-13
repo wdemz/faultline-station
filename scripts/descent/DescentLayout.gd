@@ -3,7 +3,8 @@ extends RefCounted
 const ID := "descent"
 const SCENE := "res://scenes/levels/Descent.tscn"
 const HEAVEN_HALL_LAYOUT_VERSION := 3
-const CHAPTER_LAYOUT_VERSION := HEAVEN_HALL_LAYOUT_VERSION
+const TREASURY_LAYOUT_VERSION := 4
+const CHAPTER_LAYOUT_VERSION := TREASURY_LAYOUT_VERSION
 const HEAVEN_HALL := "01"
 const HEAVEN_CLOISTER := "01_02"
 const WORKSHOP := "workshop"
@@ -32,6 +33,8 @@ const HEAVEN_HALL_DOOR_X := ROOM_WIDTH - 20
 const HEAVEN_CLOISTER_DOOR_X := ROOM_WIDTH + 26
 const CHURCH_LIFT_ENTRY := "hall_lift"
 const CHURCH_LIFT_FEET := Vector2(ROOM_STRIDE + ROOM_WIDTH * 0.5, FLOOR * 0.25)
+const CHURCH_TREASURY_ENTRY := "treasury_circle"
+const CHURCH_TREASURY_X := ROOM_STRIDE + ROOM_WIDTH * 0.5
 const CHURCH_OVERVIEW_TOP := -180
 const ANATOMY_X := 3 * ROOM_STRIDE
 const ANATOMY_WIDTH := 832
@@ -48,9 +51,12 @@ const ABYSS_LOOP_LENGTH := ABYSS_ROOM_END + ABYSS_LOOP_PASSAGE_WIDTH
 const ABYSS_LOOP_START := -ABYSS_LOOP_PASSAGE_WIDTH / 2
 const ABYSS_LOOP_END := ABYSS_LOOP_START + ABYSS_LOOP_LENGTH
 const TREASURY_START_X := 2 * ROOM_STRIDE
+const TREASURY_WIDTH := 1248
+const TREASURY_EXTRA_WIDTH := TREASURY_WIDTH - ROOM_WIDTH
+const TREASURY_ARCH_X := TREASURY_START_X + 555
 const ARCADE_ENTRANCE_X := TREASURY_START_X - PASSAGE_WIDTH / 2
 const ARCADE_CAMERA_RIGHT := TREASURY_START_X + 128
-const TREASURY_DOOR_X := TREASURY_START_X + ROOM_WIDTH
+const TREASURY_DOOR_X := TREASURY_START_X + TREASURY_WIDTH
 const THEATRE_THRESHOLD_X := ROOM_STRIDE
 const THEATRE_HALL_RIGHT_X := THEATRE_THRESHOLD_X + ROOM_WIDTH
 const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
@@ -287,13 +293,13 @@ static func build(key: String, entry: String) -> Dictionary:
                 _gate(249 if key == "E3" else 75, FLOOR, "B2", "return", "W 返回三扇门")]
     if not row.is_empty():
         var chapter_floor := CELLAR_FLOOR if key == "abyss" else FLOOR
-        spawn.x = chapter_x(spawn.x)
+        spawn.x = chapter_x(spawn.x, key)
         for point: Dictionary in checkpoints + items + signs + hidden:
-            point["position"][0] = chapter_x(point["position"][0])
+            point["position"][0] = chapter_x(point["position"][0], key)
             if key == "abyss" and point["position"][0] < ANATOMY_X:
                 point["position"][1] += CELLAR_TOP
         for route: Dictionary in routes:
-            route["x"] = chapter_x(route["x"])
+            route["x"] = chapter_x(route["x"], key)
             if key == "abyss" and route["x"] < ANATOMY_X:
                 route["floor"] += CELLAR_TOP
         _build_chapter_floors(key, row, width, chapter_floor, ground, passages)
@@ -315,14 +321,15 @@ static func build(key: String, entry: String) -> Dictionary:
         spawn.x = HEAVEN_CLOISTER_DOOR_X + 64
         if entry == CHURCH_LIFT_ENTRY:
             spawn = CHURCH_LIFT_FEET - Vector2(0, CHECKPOINT_HEIGHT)
+        elif entry == CHURCH_TREASURY_ENTRY:
+            spawn = Vector2(CHURCH_TREASURY_X, FLOOR - CHECKPOINT_HEIGHT)
         routes.append(_gate(HEAVEN_CLOISTER_DOOR_X, FLOOR, HEAVEN_HALL, "cloister", "W  返回走廊"))
         passage_barriers = [TREASURY_START_X, TREASURY_DOOR_X]
-        var treasury_arch := TREASURY_START_X + ROOM_WIDTH / 2
-        routes.append(_passage_door(ARCADE_ENTRANCE_X, Vector2i(treasury_arch, FLOOR),
+        routes.append(_passage_door(ARCADE_ENTRANCE_X, Vector2i(TREASURY_ARCH_X, FLOOR),
             key, "W  沿拱廊前往赐器室", 94.0))
-        routes.append(_passage_door(treasury_arch, Vector2i(ARCADE_ENTRANCE_X, FLOOR),
+        routes.append(_passage_door(TREASURY_ARCH_X, Vector2i(ARCADE_ENTRANCE_X, FLOOR),
             key, "W  返回断拱廊", 84.0))
-        var left := TREASURY_DOOR_X - PASSAGE_DOOR_OFFSET
+        var left := TREASURY_START_X + 1137
         var right := TREASURY_DOOR_X + PASSAGE_DOOR_OFFSET
         routes.append(_passage_door(left, Vector2i(right, FLOOR), key, "W  前往医室", 96.0))
         routes.append(_passage_door(right, Vector2i(left, FLOOR), key, "W  返回赐器室", 96.0))
@@ -357,13 +364,20 @@ static func build(key: String, entry: String) -> Dictionary:
     }
 
 
-static func chapter_x(x: float) -> float:
+static func chapter_x(x: float, section := "") -> float:
     var room := clampi(floori(x / ROOM_WIDTH), 0, 3)
-    return x + room * PASSAGE_WIDTH
+    var offset := TREASURY_EXTRA_WIDTH if section == "heaven" and room == 3 else 0
+    return x + room * PASSAGE_WIDTH + offset
 
 
 static func chapter_room_origin(section: String, index: int) -> int:
-    return (index + (1 if section == "heaven" else 0)) * ROOM_STRIDE
+    if section == "heaven":
+        return (index + 1) * ROOM_STRIDE + (TREASURY_EXTRA_WIDTH if index > 1 else 0)
+    return index * ROOM_STRIDE
+
+
+static func chapter_room_width(section: String, index: int) -> int:
+    return TREASURY_WIDTH if section == "heaven" and index == 1 else ROOM_WIDTH
 
 
 static func abyss_loop_x(x: float) -> float:
@@ -374,11 +388,12 @@ static func _build_chapter_floors(section: String, row: Array, width: int, floor
         ground: Array, passages: Array) -> void:
     for index in row.size():
         var start := chapter_room_origin(section, index)
-        var end := start + ROOM_WIDTH
+        var room_width := chapter_room_width(section, index)
+        var end := start + room_width
         if row[index] == "12":
             _banks(ground, start, width, Vector2(ANATOMY_SLAB.position.x, ANATOMY_SLAB.end.x), FLOOR)
         else:
-            ground.append(_rect(start, floor_y, ROOM_WIDTH, FOUNDATION_DEPTH))
+            ground.append(_rect(start, floor_y, room_width, FOUNDATION_DEPTH))
         if index == row.size() - 1:
             break
         var id := "%s_%s" % [row[index], row[index + 1]]

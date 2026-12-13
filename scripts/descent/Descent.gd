@@ -12,6 +12,7 @@ const HeavenHallWaterCurtain = preload("res://scripts/descent/HeavenHallWaterCur
 const HeavenHallLift = preload("res://scripts/descent/HeavenHallLift.gd")
 const ChurchLiftPlatform = preload("res://scripts/descent/ChurchLiftPlatform.gd")
 const ChurchRopePuzzle = preload("res://scripts/descent/ChurchRopePuzzle.gd")
+const TreasuryPuzzle = preload("res://scripts/descent/TreasuryPuzzle.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
 const KNIGHT_SHEET = preload("res://assets/descent/player/knight_idle2_sheet.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
@@ -24,6 +25,7 @@ const RELICS := {
 const PROFESSIONS_CONFIG := "res://config/descent_professions.json"
 const ABYSS_FLOOR_LAYOUT_VERSION := 2
 const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
+const CHURCH_CRYSTAL_BROKEN := "church_crystal_broken"
 const CHURCH_RELIEF_OPEN := "church_relief_open"
 
 @export var initial_section := "S3"
@@ -51,6 +53,12 @@ var _church_puzzle: ChurchRopePuzzle
 var _church_lift_hint: Label
 var _church_lift_arriving := false
 var _church_lift_boarding := false
+var _treasury: TreasuryPuzzle
+var _treasury_switch_hint: Label
+var _treasury_view := false
+var _treasury_window: Window
+var _previous_scale_aspect: Window.ContentScaleAspect
+var _previous_scale_stretch: Window.ContentScaleStretch
 
 
 func _level_data() -> Dictionary:
@@ -70,6 +78,8 @@ func _level_data() -> Dictionary:
     var saved_layout: int = int(progress.get("chapter_layout", 0))
     if section in Layout.CHAPTER and saved_layout == 0:
         _restore_old_chapter_position()
+    if saved_layout < Layout.TREASURY_LAYOUT_VERSION:
+        TreasuryPuzzle.migrate_progress(progress, section)
     if section == "abyss" and saved_layout < ABYSS_FLOOR_LAYOUT_VERSION:
         _migrate_abyss_floor()
     var catalog := Config.read(PROFESSIONS_CONFIG)
@@ -188,9 +198,15 @@ func _ready() -> void:
         player.camera.force_update_scroll()
     var room_arrival := progress.erase("room_arrival")
     if section == "heaven":
-        _church_lift = ChurchLiftPlatform.new()
-        _church_lift.name = "ChurchLiftCarriage"
-        $Terrain.add_child(_church_lift)
+        _treasury = TreasuryPuzzle.new()
+        _treasury.name = "TreasuryPuzzle"
+        add_child(_treasury)
+        _treasury.build(player, progress)
+        _treasury.awakened.connect(hud.show_notice.bind("琴键苏醒", "踩过琴键，让音符浮起，再跳上左侧高台。"))
+        _treasury.gravity_flipped.connect(hud.show_notice.bind("重力反转", "沿天花板走向中央神器。"))
+        _treasury.artifact_touched.connect(_depart_through_treasury_circle, CONNECT_DEFERRED)
+        _treasury_switch_hint = _badge($Signs, Color("#b0ebea"))
+        _treasury_switch_hint.hide()
         _church_puzzle = ChurchRopePuzzle.new()
         _church_puzzle.name = "ChurchRopePuzzle"
         add_child(_church_puzzle)
@@ -199,17 +215,27 @@ func _ready() -> void:
         _church_puzzle.lever_pulled.connect(func() -> void: progress[CHURCH_RELIEF_OPEN] = true)
         _church_puzzle.returned_after_pull.connect(_turn_church_relief)
         _scenery.set_church_relief_turn(1.0 if relief_open else 0.0)
-        _church_lift_hint = _badge($Signs, Color("#e1bd83"))
-        _church_lift_hint.text = "W  乘环形电梯"
-        _church_lift_hint.reset_size()
         hud.layer = 2
-        _update_church_camera()
+        # Older saves only recorded the lift arrival entry.
+        if progress.get(CHURCH_CRYSTAL_BROKEN) == true or entry == Layout.CHURCH_LIFT_ENTRY:
+            progress[CHURCH_CRYSTAL_BROKEN] = true
+            _church_lift = ChurchLiftPlatform.new()
+            _church_lift.name = "ChurchLiftCarriage"
+            $Terrain.add_child(_church_lift)
+            _church_lift_hint = _badge($Signs, Color("#e1bd83"))
+            _church_lift_hint.text = "W  乘环形电梯"
+            _church_lift_hint.reset_size()
+            _update_church_camera()
+        else:
+            _scenery.set_church_overview(0.0)
         player.camera.reset_smoothing()
         player.camera.force_update_scroll()
         if room_arrival and entry == Layout.CHURCH_LIFT_ENTRY:
             _arrive_on_church_lift()
         elif room_arrival:
             _reveal_room(_room_cover(1.0, section, player.global_position))
+            if entry == Layout.CHURCH_TREASURY_ENTRY:
+                hud.show_notice("获得教堂钥匙", "法阵将你送回教堂。")
     elif room_arrival:
         if (section == "abyss" or (section == Layout.HEAVEN_HALL and entry == "cloister")
                 or (section == Layout.WORKSHOP and entry == "clinic")
@@ -226,6 +252,11 @@ func _build_scenery() -> void:
     _scenery.build(data, player.camera, player)
 
 
+func _exit_tree() -> void:
+    _restore_treasury_window()
+    super._exit_tree()
+
+
 func _physics_process(delta: float) -> void:
     super._physics_process(delta)
     if _anatomy_floor and player.health > 0 and _is_on_abyss_lower_floor(player.position):
@@ -238,13 +269,18 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+    if _treasury:
+        _treasury.enabled = not transferring and not finished
+    if _church_puzzle:
+        _church_puzzle.enabled = not transferring and not finished
     if _church_lift:
         _update_church_camera()
-        _church_puzzle.enabled = not transferring and not finished
         _church_lift_hint.visible = _can_board_church_lift()
         if _church_lift_hint.visible:
             _move_prompt(_church_lift_hint, Vector2(Layout.CHURCH_LIFT_FEET.x, Layout.FLOOR - 45.0))
     _update_passage_camera()
+    if _treasury:
+        _update_treasury_prompt()
     if _hall_lift:
         _update_hall_lift_prompt()
     if _anatomy_floor:
@@ -262,6 +298,8 @@ func _process(_delta: float) -> void:
     var distance_squared := Layout.GATE_REACH * Layout.GATE_REACH
     var player_segment := _passage_segment(player.position.x)
     for route: Dictionary in data["routes"]:
+        if _treasury and _treasury.inverted:
+            break
         if route["hint"].is_empty():
             continue
         if route.get("theatre_curtain", false) and not _standing_on_floor(Layout.FLOOR):
@@ -288,6 +326,34 @@ func _process(_delta: float) -> void:
 func _standing_on_floor(floor_y: float) -> bool:
     var feet_y: float = player.position.y + player.body_half_height()
     return player.is_on_floor() and absf(feet_y - floor_y) < 2.0
+
+
+func _depart_through_treasury_circle(at: Vector2) -> void:
+    if transferring or finished or player.health <= 0:
+        return
+    transferring = true
+    player.set_physics_process(false)
+    player.velocity = Vector2.ZERO
+    _refresh_pause_abilities()
+    hud.show_notice("获得教堂钥匙", "传送法阵正在开启。")
+    var cover := _room_cover(0.0, "heaven", at)
+    var fade := create_tween()
+    fade.tween_property(_treasury, "portal_amount", 1.0, 0.48)
+    fade.tween_property(cover.material, "shader_parameter/progress", 1.0, 0.38).set_trans(Tween.TRANS_SINE)
+    await fade.finished
+    var state := _snapshot()
+    state["entry"] = Layout.CHURCH_TREASURY_ENTRY
+    state["room_arrival"] = true
+    state.erase(TreasuryPuzzle.GRAVITY_FLAG)
+    state.erase("position")
+    state.erase("checkpoint")
+    var result := LevelManager.load_progress(state)
+    if result != OK:
+        player.set_physics_process(true)
+        transferring = false
+        _treasury.retry_portal()
+        hud.show_notice("传送暂时中断", "离开神器后再次触碰即可重试。")
+        _reveal_room(cover)
 
 
 func _update_hall_lift_prompt() -> void:
@@ -325,6 +391,7 @@ func _depart_on_hall_lift() -> void:
 
     var state := _snapshot()
     var offset: float = player.position.x - HeavenHallLift.FLOOR_HOME.x
+    state[CHURCH_CRYSTAL_BROKEN] = true
     state["section"] = "heaven"
     state["entry"] = Layout.CHURCH_LIFT_ENTRY
     state["position"] = [Layout.CHURCH_LIFT_FEET.x + offset, Layout.CHURCH_LIFT_FEET.y - player.body_half_height()]
@@ -359,7 +426,8 @@ func _arrive_on_church_lift() -> void:
 
 
 func _can_board_church_lift() -> bool:
-    return not transferring and not finished and not _church_puzzle.active and player.health > 0 \
+    return _church_lift != null and not transferring and not finished \
+        and not _church_puzzle.active and player.health > 0 \
         and _standing_on_floor(Layout.FLOOR) and absf(player.position.x - Layout.CHURCH_LIFT_FEET.x) <= 48.0
 
 
@@ -393,6 +461,8 @@ func _turn_church_relief() -> void:
 
 
 func _update_church_camera() -> void:
+    if _treasury_view:
+        return
     var camera: Camera2D = player.camera
     var church_center := Layout.CHURCH_LIFT_FEET.x
     var distance := absf(player.position.x - church_center)
@@ -511,6 +581,26 @@ func _update_passage_camera() -> void:
     var segment := _passage_segment(player.position.x)
     var left: int = bounds[0] if segment == 0 else _passage_barriers[segment - 1]
     var right: int = bounds[2] if segment == _passage_barriers.size() else _passage_barriers[segment]
+    var treasury := section == "heaven" and segment == 1
+    if treasury:
+        if not _treasury_view:
+            _treasury_window = get_window()
+            _previous_scale_aspect = _treasury_window.content_scale_aspect
+            _previous_scale_stretch = _treasury_window.content_scale_stretch
+            _treasury_window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+            _treasury_window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+            _scenery.show_treasury_approach(false)
+        _treasury_view = true
+        _frame_treasury(camera)
+        return
+    if _treasury_view:
+        _treasury_view = false
+        _restore_treasury_window()
+        camera.position = Vector2.ZERO
+        camera.zoom = Vector2.ONE
+        camera.limit_top = bounds[1]
+        camera.limit_bottom = bounds[3]
+        camera.position_smoothing_enabled = true
     if segment == 0:
         match section:
             "heaven":
@@ -525,6 +615,33 @@ func _update_passage_camera() -> void:
     _scenery.show_treasury_approach(segment == 0)
     camera.reset_smoothing()
     camera.force_update_scroll()
+
+
+func _frame_treasury(camera: Camera2D) -> void:
+    var frame := Rect2(Vector2(Layout.TREASURY_START_X, 0) + TreasuryPuzzle.ART_ORIGIN, TreasuryPuzzle.FRAME_SIZE)
+    var view_size := get_viewport_rect().size
+    var fit := view_size / frame.size
+    var zoom := maxf(fit.x, fit.y)
+    var half_view := view_size * 0.5 / zoom
+    var center := frame.get_center()
+    var horizontal_slack := maxf(0.0, frame.size.x * 0.5 - half_view.x)
+    center.x += clampf(player.position.x - center.x, -horizontal_slack, horizontal_slack)
+    camera.zoom = Vector2.ONE * zoom
+    camera.limit_left = floori(frame.position.x)
+    camera.limit_right = ceili(frame.end.x)
+    camera.limit_top = floori(frame.position.y)
+    camera.limit_bottom = ceili(frame.end.y)
+    camera.position_smoothing_enabled = false
+    camera.global_position = center
+    camera.force_update_scroll()
+
+
+func _restore_treasury_window() -> void:
+    if not is_instance_valid(_treasury_window):
+        return
+    _treasury_window.content_scale_aspect = _previous_scale_aspect
+    _treasury_window.content_scale_stretch = _previous_scale_stretch
+    _treasury_window = null
 
 
 func _show_room_name(room: String) -> void:
@@ -546,11 +663,28 @@ func _move_prompt(label: Label, bottom_center: Vector2) -> void:
     var center := camera.get_screen_center_position()
     var half_view := get_viewport_rect().size * 0.5 / camera.zoom
     var margin := Vector2(8.0, 8.0)
-    var target := bottom_center - Vector2(label.size.x * 0.5, label.size.y)
-    label.position = target.clamp(center - half_view + margin, center + half_view - margin - label.size).round()
+    var size := label.size * label.scale
+    var target := bottom_center - Vector2(size.x * 0.5, size.y)
+    label.position = target.clamp(center - half_view + margin, center + half_view - margin - size).round()
+
+
+func _update_treasury_prompt() -> void:
+    var piano := _treasury.piano_switch_available()
+    _treasury_switch_hint.visible = piano or _treasury.gravity_switch_available()
+    if not _treasury_switch_hint.visible:
+        return
+    _treasury_switch_hint.text = "W  启动琴键" if piano else "W  反转重力"
+    _treasury_switch_hint.reset_size()
+    _treasury_switch_hint.scale = Vector2.ONE / player.camera.zoom
+    var lever := TreasuryPuzzle.PIANO_SWITCH if piano else TreasuryPuzzle.SWITCH
+    _move_prompt(_treasury_switch_hint, _treasury.to_global(lever - Vector2(0, 33)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if _treasury and not transferring and not finished and event.is_action_pressed("move_up"):
+        if _treasury.press_switch():
+            get_viewport().set_input_as_handled()
+            return
     if _church_puzzle and not transferring and not finished:
         if _church_puzzle.handle_input(event):
             get_viewport().set_input_as_handled()
@@ -721,15 +855,16 @@ func current_room() -> String:
     if section == Layout.CLINIC:
         return "08"
     if section in Layout.CHAPTER:
-        var chapter_x: float = player.position.x - Layout.chapter_room_origin(section, 0)
-        if section == "heaven" and chapter_x < 0.0:
+        var x: float = player.position.x
+        if section == "heaven" and x < Layout.chapter_room_origin(section, 0):
             return Layout.HEAVEN_CLOISTER
         var artwork: Array = data["art"]
-        var index := clampi(floori(chapter_x / Layout.ROOM_STRIDE), 0, artwork.size() - 1)
-        var local_x := chapter_x - index * Layout.ROOM_STRIDE
-        if local_x >= Layout.ROOM_WIDTH and index + 1 < artwork.size():
-            return "%s_%s" % [artwork[index], artwork[index + 1]]
-        return artwork[index]
+        for index in artwork.size() - 1:
+            var next_origin := Layout.chapter_room_origin(section, index + 1)
+            if x < next_origin:
+                var end := Layout.chapter_room_origin(section, index) + Layout.chapter_room_width(section, index)
+                return str(artwork[index]) if x < end else "%s_%s" % [artwork[index], artwork[index + 1]]
+        return artwork.back()
     return section
 
 
@@ -838,6 +973,8 @@ func _style_interface() -> void:
 
 func _refresh_pause_abilities(_id := "") -> void:
     _pause_abilities.text = hud.ability_summary()
+    if progress.get(TreasuryPuzzle.KEY_FLAG) == true:
+        _pause_abilities.text += "\n教堂钥匙 已持有"
 
 
 func _badge(parent: Node, color: Color) -> Label:

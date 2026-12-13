@@ -60,7 +60,9 @@ func _physics_process(delta: float) -> void:
         if attack_left <= 0.0 or 1.0 - attack_left / span >= float(tuning.get("attack_hit_at", 0.0)):
             _hit_done = true
             _resolve_hit()
-    velocity.y = minf(velocity.y + float(tuning["gravity"]) * delta, tuning["max_fall_speed"])
+    var down := gravity_sign()
+    velocity.y = minf(velocity.y * down + float(tuning["gravity"]) * delta,
+        tuning["max_fall_speed"]) * down
     var input := {
         "x": Input.get_axis("move_left", "move_right"),
         "y": Input.get_axis("move_up", "move_down"),
@@ -86,7 +88,7 @@ func _physics_process(delta: float) -> void:
     following_ground_path = ground_motion.is_valid() and ground_motion.call(input["x"], delta,
         was_grounded, use_ground_motion)
     if not following_ground_path:
-        var fall_speed := velocity.y
+        var fall_speed := velocity.y * down
         move_and_slide()
         if not was_grounded and is_on_floor() and fall_speed > 0.0 and floor_impact.has_connections():
             for index in get_slide_collision_count():
@@ -97,7 +99,15 @@ func _physics_process(delta: float) -> void:
 
 func _apply_jump() -> void:
     if is_grounded():
-        velocity.y = tuning["jump_force"]
+        velocity.y = float(tuning["jump_force"]) * gravity_sign()
+
+func gravity_sign() -> float:
+    return -up_direction.y
+
+func set_gravity_inverted(inverted: bool) -> void:
+    up_direction = Vector2.DOWN if inverted else Vector2.UP
+    visual.scale.y = gravity_sign()
+    slash.scale.y = gravity_sign()
 
 ## Add an ability and resolve motion arbitration in descending priority.
 func _install(id: String) -> void:
@@ -121,7 +131,7 @@ func _resolve_hit() -> void:
     var shape := RectangleShape2D.new()
     shape.size = Vector2(tuning["attack_reach"], tuning["attack_height"])
     var center := global_position + Vector2(facing * shape.size.x / 2.0,
-        float(tuning.get("attack_offset_y", 0)))
+        float(tuning.get("attack_offset_y", 0)) * gravity_sign())
     var query := PhysicsShapeQueryParameters2D.new()
     query.shape = shape
     query.transform = Transform2D(0.0, center)
@@ -138,7 +148,8 @@ func take_damage(amount: int, source_x: float) -> void:
     attack_left = 0.0
     _hit_done = true
     var away := signf(global_position.x - source_x)
-    velocity = Vector2((away if away != 0.0 else -facing) * float(tuning["knockback"]), tuning["hurt_lift"])
+    velocity = Vector2((away if away != 0.0 else -facing) * float(tuning["knockback"]),
+        float(tuning["hurt_lift"]) * gravity_sign())
     set_health(health - amount)
     EventBus.player_damaged.emit(amount)
     if health == 0:

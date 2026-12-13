@@ -9,7 +9,7 @@ func tick(player, _delta: float) -> void:
 func apply_motion(player, input: Dictionary) -> bool:
     if input["jump"] and not player.is_grounded() and remaining > 0:
         remaining -= 1
-        player.velocity.y = float(params["jump_force"])
+        player.velocity.y = float(params["jump_force"]) * player.gravity_sign()
         return true
     return false
 
