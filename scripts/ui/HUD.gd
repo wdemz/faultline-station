@@ -40,9 +40,11 @@ func bind(player: Node) -> void:
     _health_changed(player.health, int(player.tuning["max_health"]))
     _refresh_slots()
 
-func _health_changed(current: int, maximum: int) -> void:
-    health_label.text = "%s  %s%s  %d/%d" % [
-        "生命" if descent_labels else "VITALS", "◆".repeat(current), "◇".repeat(maximum - current), current, maximum
+func _health_changed(current: float, maximum: int) -> void:
+    var filled := clampi(ceili(current - 0.00001), 0, maximum)
+    var value := str(roundi(current)) if is_equal_approx(current, roundf(current)) else "%.2f" % current
+    health_label.text = "%s  %s%s  %s/%d" % [
+        "生命" if descent_labels else "VITALS", "◆".repeat(filled), "◇".repeat(maximum - filled), value, maximum
     ]
 
 func _refresh_slots() -> void:

@@ -9,12 +9,13 @@ extends CanvasLayer
 var completed := false
 var ending_heading := "Uplink restored"
 var ending_message := "You reached the station exit."
+var quit_action: Callable
 
 func _ready() -> void:
     resume_button.pressed.connect(_close)
     save_button.pressed.connect(_save)
     load_button.pressed.connect(_load)
-    $Overlay/Center/Card/Menu/Quit.pressed.connect(get_tree().quit)
+    $Overlay/Center/Card/Menu/Quit.pressed.connect(_quit)
     EventBus.level_completed.connect(_on_completed)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -56,6 +57,12 @@ func _load() -> void:
             message.text = "The save is corrupt or belongs to a different game."
     elif result != OK:
         message.text = "Load failed (%s)." % error_string(result)
+
+func _quit() -> void:
+    if quit_action.is_valid():
+        quit_action.call()
+    else:
+        get_tree().quit()
 
 func _on_completed() -> void:
     completed = true

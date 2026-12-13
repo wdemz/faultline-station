@@ -5,12 +5,13 @@ const Component = preload("res://scripts/abilities/AbilityComponent.gd")
 const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
 
-signal health_changed(current: int, maximum: int)
+signal health_changed(current: float, maximum: int)
 signal died
 signal attack_started
+signal attack_hit_frame(bounds: Rect2)
 signal floor_impact(collider: Object, speed: float)
 var tuning: Dictionary
-var health: int
+var health: float
 var facing := 1.0
 var state := State.IDLE
 var components: Array[Component] = []
@@ -132,6 +133,7 @@ func _resolve_hit() -> void:
     shape.size = Vector2(tuning["attack_reach"], tuning["attack_height"])
     var center := global_position + Vector2(facing * shape.size.x / 2.0,
         float(tuning.get("attack_offset_y", 0)) * gravity_sign())
+    attack_hit_frame.emit(Rect2(center - shape.size * 0.5, shape.size))
     var query := PhysicsShapeQueryParameters2D.new()
     query.shape = shape
     query.transform = Transform2D(0.0, center)
@@ -157,10 +159,18 @@ func take_damage(amount: int, source_x: float) -> void:
     else:
         _update_state()
 
+## These cues only affect health, and leave a minimum of one percent to keep the encounter nonlethal.
+func take_reminder_damage(fraction: float) -> void:
+    var maximum := float(tuning["max_health"])
+    var before := health
+    set_health(maxf(minf(before, maximum * 0.01), before - maximum * clampf(fraction, 0.0, 0.05)))
+    if health < before:
+        EventBus.player_damaged.emit(before - health)
+
 ## Set health when restoring progress, respawning or taking a hit.
-func set_health(value: int) -> void:
+func set_health(value: float) -> void:
     var maximum := int(tuning["max_health"])
-    health = clampi(value, 0, maximum)
+    health = clampf(value, 0.0, maximum)
     health_changed.emit(health, maximum)
 
 func die() -> void:

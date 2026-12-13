@@ -41,7 +41,7 @@ func _ready() -> void:
     player.respawn(_saved_position(progress.get("position", [])))
     var stored_health: Variant = progress.get("health", player.health)
     if stored_health is float or stored_health is int:
-        player.set_health(clampi(int(stored_health), 1, int(player.tuning["max_health"])))
+        player.set_health(float(stored_health) if float(stored_health) > 0.0 else 1.0)
     player.died.connect(_respawn_after_death)
     _populate()
     hud.bind(player)

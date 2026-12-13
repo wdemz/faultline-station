@@ -32,6 +32,7 @@
     "move_right": "D",
     "move_up": "W",
     "move_down": "S",
+    "interact": "E",
     "jump": "Space",
     "attack": "J",
     "dash": "K",

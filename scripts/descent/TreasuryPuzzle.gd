@@ -3,6 +3,7 @@ extends Node2D
 const Player = preload("res://scripts/player/PlayerController.gd")
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
+const Canon = preload("res://scripts/descent/TreasuryCanon.gd")
 const ARCHITECTURE := preload("res://assets/descent/treasury/architecture.png")
 const PANORAMA := preload("res://assets/descent/treasury/panorama.png")
 const STONE_FLOOR := preload("res://assets/descent/treasury/dormant_floor.png")
@@ -18,6 +19,9 @@ const FRAME_SIZE := Vector2(1672, 941) * ART_SCALE
 const CEILING := 14.0
 const ARTIFACT := ART_ORIGIN + Vector2(747, 266) * ART_SCALE
 const PIANO_SWITCH := ART_ORIGIN + Vector2(168, 543) * ART_SCALE
+const CROWN_PEDESTAL := ART_ORIGIN + Vector2(934, 460) * ART_SCALE
+const PEDESTAL_CROWN_ART := Rect2(908, 407, 55, 55)
+const CANON_CHOICE_REACH := 64.0
 const FLOOR_ART := Rect2(0, 580, 1672, 130)
 const FLOOR_CHANGE_TIME := 0.55
 const SWITCH := Vector2(105, 152)
@@ -28,7 +32,11 @@ const KEYBED_BACK := Rect2(266, 585, 1333, 0)
 const KEYBED_FRONT := Rect2(171, 682, 1488, 0)
 const WHITE_KEY_FRONT_X := [201, 258, 324, 390, 456, 525, 592, 661, 730, 799, 864,
     931, 997, 1065, 1134, 1202, 1268, 1338, 1410, 1482, 1553, 1620]
-const BLACK_KEY_BACK_X := [326, 391, 512, 579, 701, 768, 888, 956, 1075, 1142,
+# The two rows have different vanishing points. Mark the walking line separately
+# from the front inlays, so no black key shares a landing with a white one.
+const WHITE_KEY_BACK_X := [278, 301, 358, 428, 469, 545, 620, 659, 734, 809, 867,
+    924, 986, 1030, 1108, 1181, 1222, 1306, 1384, 1426, 1506, 1575]
+const BLACK_KEY_BACK_X := [326, 391, 512, 579, 701, 768, 892, 956, 1075, 1142,
     1272, 1340, 1472, 1542]
 const KEY_COUNT := 26
 const OCTAVE_KEYS := 12
@@ -50,6 +58,8 @@ const NOTE_PIXELS := [
 signal awakened
 signal gravity_flipped
 signal artifact_touched(world_position: Vector2)
+signal crown_collected
+signal exit_requested
 
 var inverted := false
 var portal_amount := 0.0
@@ -58,9 +68,11 @@ var _player: Player
 var _progress: Dictionary
 var _switch: Sprite2D
 var _stone_floor: Sprite2D
+var _canon: Canon
 var _painted_keys: Array[Vector2] = []
 var _platforms: Array[StaticBody2D] = []
 var _voices: Array[AudioStreamPlayer] = []
+var _keys_audible := false
 var _rise := PackedFloat32Array()
 var _rings := PackedFloat32Array()
 var _played := 0
@@ -71,6 +83,11 @@ var _awake := false
 var _view_y := 1.0
 var _portal_started := false
 var _clock := 0.0
+var _focus := 0.0
+
+
+func dance_focus() -> float:
+    return smoothstep(0.0, 1.0, _focus)
 
 
 func build(player: Player, progress: Dictionary) -> void:
@@ -78,7 +95,7 @@ func build(player: Player, progress: Dictionary) -> void:
     _progress = progress
     position.x = Layout.TREASURY_START_X
     z_index = 2
-    process_priority = 100
+    process_physics_priority = 100
 
     _add_surface(Rect2(0, CEILING - 11, WIDTH, 11), false)
     _add_surface(BALCONY, true)
@@ -135,7 +152,11 @@ func contains(world_x: float) -> bool:
 
 
 func piano_switch_available() -> bool:
-    if not enabled or inverted or _awake or _player.health <= 0 or not _player.is_on_floor():
+    return not _awake and _at_piano_switch()
+
+
+func _at_piano_switch() -> bool:
+    if not enabled or inverted or _player.health <= 0 or not _player.is_on_floor():
         return false
     var at := _player.global_position - position
     var feet := at.y + _player.body_half_height()
@@ -151,10 +172,7 @@ func gravity_switch_available() -> bool:
 
 func press_switch() -> bool:
     if piano_switch_available():
-        _awake = true
-        var reveal := create_tween()
-        reveal.tween_property(_stone_floor, "modulate:a", 0.0, FLOOR_CHANGE_TIME)
-        reveal.tween_callback(_finish_piano_reveal)
+        _reveal_piano()
         return true
     if not gravity_switch_available():
         return false
@@ -170,15 +188,59 @@ func press_switch() -> bool:
     return true
 
 
+func _reveal_piano() -> void:
+    _awake = true
+    var reveal := create_tween()
+    reveal.tween_property(_stone_floor, "modulate:a", 0.0, FLOOR_CHANGE_TIME)
+    reveal.tween_callback(_finish_piano_reveal)
+
+
 func _finish_piano_reveal() -> void:
     _stone_floor.hide()
     _progress[PIANO_FLAG] = true
     _play_key(0)
-    awakened.emit()
+    if _canon.phase == Canon.Phase.DORMANT:
+        awakened.emit()
+
+
+func canon_hint() -> String:
+    if _awake and not _stone_floor.visible and _canon.visible:
+        if _canon.has_choices() and not _at_canon_choices():
+            return "靠近皇冠台座"
+        return _canon.status_text()
+    return ""
+
+
+func canon_hint_point() -> Vector2:
+    return to_global(_canon.status_point())
+
+
+func handle_canon_choice(event: InputEvent) -> bool:
+    if not enabled or inverted or not _canon.has_choices() or not _at_canon_choices():
+        return false
+    if event.is_action_pressed("interact"):
+        _canon.replay()
+        return true
+    if event.is_action_pressed("move_down"):
+        exit_requested.emit()
+        return true
+    return false
+
+
+func _at_canon_choices() -> bool:
+    var at := to_local(_player.global_position)
+    var below_pedestal := Vector2(CROWN_PEDESTAL.x, FLOOR - _player.body_half_height())
+    return at.distance_squared_to(below_pedestal) <= CANON_CHOICE_REACH * CANON_CHOICE_REACH
 
 
 func retry_portal() -> void:
     portal_amount = 0.0
+
+
+func stop_audio_for_quit() -> void:
+    enabled = false
+    _stop_key_voices()
+    _canon.update_encounter(0.0, false, false, -1)
 
 
 func _restore_inversion() -> void:
@@ -199,8 +261,15 @@ func _physics_process(delta: float) -> void:
             if _rise[key] >= RISE_TIME:
                 _platforms[key].collision_layer = Constants.GROUND
         _rings[key] = maxf(0.0, _rings[key] - delta)
-    if not enabled or _player.health <= 0 or not contains(_player.global_position.x):
+    var in_room := enabled and _player.health > 0 and contains(_player.global_position.x)
+    var keys_audible := in_room and not inverted
+    if _keys_audible and not keys_audible:
+        _stop_key_voices()
+    _keys_audible = keys_audible
+    if not in_room or inverted:
+        _canon.update_encounter(delta, false, false, -1)
         _pressed = -1
+    if not in_room:
         return
     var at := _player.global_position - position
     if inverted:
@@ -212,6 +281,8 @@ func _physics_process(delta: float) -> void:
             _progress[KEY_FLAG] = true
             artifact_touched.emit(to_global(ARTIFACT))
         return
+    if not _awake and _canon.near_pedestal():
+        _reveal_piano()
     var feet := at.y + _player.body_half_height()
     if (_awake and not _stone_floor.visible and _player.is_on_floor() and absf(feet - FLOOR) < 2.0
             and at.x >= KEYBED_BACK.position.x * ART_SCALE.x and at.x < KEYBED_BACK.end.x * ART_SCALE.x):
@@ -221,10 +292,20 @@ func _physics_process(delta: float) -> void:
             _play_key(key)
     else:
         _pressed = -1
+    _canon.update_encounter(delta, true, _awake, _pressed)
 
 
 func _process(delta: float) -> void:
     _clock += delta
+    var on_stage := _canon.visible and _canon.phase in [Canon.Phase.PRELUDE, Canon.Phase.INTRO,
+        Canon.Phase.VARIATION, Canon.Phase.INVITE, Canon.Phase.DUET, Canon.Phase.BOW]
+    var target := 0.0
+    if on_stage:
+        var distance := absf(to_local(_player.global_position).x - CROWN_PEDESTAL.x)
+        target = 1.0 - smoothstep(190.0, 420.0, distance)
+    _focus = move_toward(_focus, target, delta / (2.0 * Canon.Score.BEAT_SECONDS))
+    if not _canon.visible:
+        _focus = 0.0
     _key_glow = move_toward(_key_glow, 0.0, delta * 2.0)
     queue_redraw()
     if inverted:
@@ -249,9 +330,17 @@ func _update_view() -> void:
 
 
 func _exit_tree() -> void:
+    _stop_key_voices()
+    for voice in _voices:
+        voice.stream = null
     if inverted and is_instance_valid(_player) and _player.camera.is_inside_tree():
         _player.camera.enabled = true
         _player.camera.force_update_scroll()
+
+
+func _stop_key_voices() -> void:
+    for voice in _voices:
+        voice.stop()
 
 
 func _play_key(key: int) -> void:
@@ -309,20 +398,35 @@ func _art_point(point: Vector2) -> Vector2:
 
 
 func _build_keys() -> void:
-    # Store the two rows' centers at the rear edge so footsteps follow the painted keys.
-    for x: int in WHITE_KEY_FRONT_X:
-        var back_x := remap(x, KEYBED_FRONT.position.x, KEYBED_FRONT.end.x,
-            KEYBED_BACK.position.x, KEYBED_BACK.end.x)
-        _painted_keys.append(Vector2(back_x, 672))
+    for x: int in WHITE_KEY_BACK_X:
+        _painted_keys.append(Vector2(x, 672))
     for x: int in BLACK_KEY_BACK_X:
         _painted_keys.append(Vector2(x, 620))
     _painted_keys.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+    var landing_points := PackedVector2Array()
+    var sounds: Array[AudioStream] = []
+    var black: Array[int] = []
+    var white: Array[int] = []
     for key in _painted_keys.size():
         var voice := AudioStreamPlayer.new()
         voice.stream = _piano_voice(key)
         voice.volume_db = -8.0
         add_child(voice)
         _voices.append(voice)
+        var painted_key := _painted_keys[key]
+        landing_points.append(Vector2(painted_key.x * ART_SCALE.x, FLOOR))
+        if painted_key.y == 620.0:
+            black.append(key)
+        else:
+            white.append(key)
+        sounds.append(voice.stream)
+    _canon = Canon.new()
+    _canon.name = "CanonBoss"
+    # Keep the hand cue and the exposed gear above the knight's full-height sprite.
+    _canon.z_index = 3
+    add_child(_canon)
+    _canon.configure(landing_points, black, white, sounds, CROWN_PEDESTAL, FLOOR, _player, _progress)
+    _canon.crown_collected.connect(crown_collected.emit)
 
 
 func _painted_key_at(back_x: float) -> int:
@@ -356,10 +460,33 @@ func _piano_voice(key: int) -> AudioStreamWAV:
 
 func _draw() -> void:
     var pulse := 0.55 + sin(_clock * 4.0) * 0.3
+    if _canon.pedestal_crown_hidden():
+        var frame := Rect2(_art_point(PEDESTAL_CROWN_ART.position), PEDESTAL_CROWN_ART.size * ART_SCALE)
+        var wall := Rect2(PEDESTAL_CROWN_ART.position - Vector2(0, 55), PEDESTAL_CROWN_ART.size)
+        draw_texture_rect_region(PANORAMA, frame, wall)
     if _awake:
         draw_rect(Rect2(_art_point(Vector2(238, 590)), Vector2(8, 7) * ART_SCALE), Color(MINT, pulse))
         if _lit_key >= 0 and (_key_glow > 0.0 or _pressed == _lit_key):
-            _draw_key_light(_painted_keys[_lit_key], maxf(_key_glow, 0.22 if _pressed == _lit_key else 0.0))
+            _draw_key_light(_painted_keys[_lit_key], MINT, maxf(_key_glow, 0.22 if _pressed == _lit_key else 0.0))
+        if _canon.visible:
+            for key in _canon.safe_keys:
+                _draw_key_light(_painted_keys[key], Canon.WHITE, 0.46)
+            for key: int in _canon.key_glows:
+                var color := Canon.WHITE if _canon.phase == Canon.Phase.INTRO or _painted_keys[key].y > 620.0 else Canon.GOLD
+                _draw_key_light(_painted_keys[key], color, _canon.key_glows[key])
+            if _canon.goal_key >= 0:
+                var target := _painted_keys[_canon.goal_key]
+                _draw_key_light(target, Canon.WHITE, 0.78 + pulse * 0.22)
+                var tip := _art_point(Vector2(target.x, 581 + pulse * 5.0)).round()
+                var chevron := PackedVector2Array([tip - Vector2(6, 5), tip, tip + Vector2(6, -5)])
+                draw_polyline(chevron, DARK, 5.0)
+                draw_polyline(chevron, Canon.WHITE, 2.0)
+                var cap := _key_point(target, 666.0).round()
+                draw_line(cap - Vector2(14, 0), cap + Vector2(14, 0), DARK, 5.0)
+                draw_line(cap - Vector2(13, 0), cap + Vector2(13, 0), Color.WHITE, 2.0)
+                _draw_spark(cap, Color.WHITE)
+            if _canon.dip > 0.0:
+                _draw_dipped_key(_painted_keys[_canon.dipped_key])
     else:
         _draw_spark(_art_point(Vector2(185, 491)), Color(GOLD, pulse))
     for key in KEY_COUNT:
@@ -369,20 +496,36 @@ func _draw() -> void:
         _draw_portal()
 
 
-func _draw_key_light(key: Vector2, energy: float) -> void:
+func _key_point(key: Vector2, y: float) -> Vector2:
     var front_x := remap(key.x, KEYBED_BACK.position.x, KEYBED_BACK.end.x,
         KEYBED_FRONT.position.x, KEYBED_FRONT.end.x)
-    var y := key.y
-    var rear_y := KEYBED_BACK.position.y
-    var depth := KEYBED_FRONT.position.y - rear_y
-    var top_x := lerpf(key.x, front_x, (y - 21.0 - rear_y) / depth)
-    var bottom_x := lerpf(key.x, front_x, (y - rear_y) / depth)
+    if key.y == 672.0:
+        front_x = WHITE_KEY_FRONT_X[WHITE_KEY_BACK_X.find(roundi(key.x))]
+    var t := inverse_lerp(KEYBED_BACK.position.y, KEYBED_FRONT.position.y, y)
+    return _art_point(Vector2(lerpf(key.x, front_x, t), y))
+
+
+func _draw_key_light(key: Vector2, tint: Color, energy: float) -> void:
+    var top := _key_point(key, key.y - 30.0)
+    var bottom := _key_point(key, key.y + 6.0)
+    var top_half_width := Vector2(15, 0) * ART_SCALE
+    var bottom_half_width := Vector2(17, 0) * ART_SCALE
     var glow := PackedVector2Array([
-        _art_point(Vector2(top_x - 15, y - 21)), _art_point(Vector2(top_x + 15, y - 21)),
-        _art_point(Vector2(bottom_x + 17, y)), _art_point(Vector2(bottom_x - 17, y)),
+        top - top_half_width, top + top_half_width,
+        bottom + bottom_half_width, bottom - bottom_half_width,
     ])
-    draw_colored_polygon(glow, Color(MINT, energy * 0.64))
-    draw_line(glow[2], glow[3], Color(MINT, energy), 2.0)
+    draw_colored_polygon(glow, Color(tint, energy * 0.64))
+    draw_line(glow[2], glow[3], Color(tint, energy), 3.0)
+
+
+func _draw_dipped_key(key: Vector2) -> void:
+    var source := Rect2(key.x - 19.0, 587.0, 38.0, 50.0)
+    var socket := Rect2(_art_point(source.position), source.size * ART_SCALE)
+    draw_rect(socket, Color("#10252e"))
+    var drop := Canon.KEY_DIP * _canon.dip
+    var shown := maxf(1.0, socket.size.y - drop)
+    var surface := Rect2(socket.position + Vector2(0, drop), Vector2(socket.size.x, shown))
+    draw_texture_rect_region(PANORAMA, surface, Rect2(source.position, Vector2(source.size.x, shown / ART_SCALE.y)))
 
 
 func _draw_note_step(key: int) -> void:
@@ -390,14 +533,18 @@ func _draw_note_step(key: int) -> void:
     var life := _rise[key] / RISE_TIME
     var at := Vector2(x, roundf(lerpf(FLOOR - 11, _note_top(key), ease(life, 0.48))))
     var tint := MINT if key % OCTAVE_KEYS in BLACK_KEYS else GOLD
+    # Keep the staircase usable. Bring its full contrast back as the player climbs.
+    var feet := _player.position.y + _player.body_half_height()
+    var opacity := 1.0 - 0.72 * dance_focus() * smoothstep(FLOOR - 66.0, FLOOR, feet)
+    tint.a = opacity
     if life >= 1.0:
-        draw_rect(Rect2(at + Vector2(-18, 0), Vector2(36, 6)), DARK)
+        draw_rect(Rect2(at + Vector2(-18, 0), Vector2(36, 6)), Color(DARK, opacity))
         draw_rect(Rect2(at + Vector2(-18, 0), Vector2(36, 2)), tint)
         draw_rect(Rect2(at + Vector2(-14, 6), Vector2(28, 2)), tint.darkened(0.45))
         var echo := 1.0 - _rings[key] / RISE_TIME
         if echo < 1.0:
             var trail_y := lerpf(FLOOR - 11, at.y, ease(echo, 0.65))
-            _draw_note(Vector2(x + 9, trail_y).round(), Color(tint, 1.0 - echo), 1)
+            _draw_note(Vector2(x + 9, trail_y).round(), Color(tint, opacity * (1.0 - echo)), 1)
     else:
         var trail := 1.0 - life
         _draw_spark(at + Vector2(-11, 10), Color(tint, trail))

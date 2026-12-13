@@ -29,6 +29,7 @@ const CHURCH_CRYSTAL_BROKEN := "church_crystal_broken"
 const CHURCH_RELIEF_OPEN := "church_relief_open"
 
 @export var initial_section := "S3"
+@export var start_at_piano := false
 var section := "S3"
 var entry := ""
 var transferring := false
@@ -55,8 +56,12 @@ var _church_lift_arriving := false
 var _church_lift_boarding := false
 var _treasury: TreasuryPuzzle
 var _treasury_switch_hint: Label
+var _treasury_canon_hint: Label
 var _treasury_view := false
 var _treasury_window: Window
+var _previous_auto_accept_quit := true
+var _quitting := false
+var _previous_scale_mode: Window.ContentScaleMode
 var _previous_scale_aspect: Window.ContentScaleAspect
 var _previous_scale_stretch: Window.ContentScaleStretch
 
@@ -74,6 +79,9 @@ func _level_data() -> Dictionary:
     if section == "mortal":
         _migrate_workshop_progress()
     var layout := Layout.build(section, entry)
+    if start_at_piano and progress.is_empty():
+        layout["spawn"] = [Layout.TREASURY_START_X + TreasuryPuzzle.PIANO_SWITCH.x,
+            Layout.FLOOR - Layout.CHECKPOINT_HEIGHT]
     _passage_barriers = layout["passage_barriers"]
     var saved_layout: int = int(progress.get("chapter_layout", 0))
     if section in Layout.CHAPTER and saved_layout == 0:
@@ -202,11 +210,17 @@ func _ready() -> void:
         _treasury.name = "TreasuryPuzzle"
         add_child(_treasury)
         _treasury.build(player, progress)
-        _treasury.awakened.connect(hud.show_notice.bind("琴键苏醒", "踩过琴键，让音符浮起，再跳上左侧高台。"))
+        _treasury.awakened.connect(hud.show_notice.bind("琴键苏醒", "靠近皇冠台座，跟着琴键的亮光踏步。"))
         _treasury.gravity_flipped.connect(hud.show_notice.bind("重力反转", "沿天花板走向中央神器。"))
         _treasury.artifact_touched.connect(_depart_through_treasury_circle, CONNECT_DEFERRED)
+        _treasury.crown_collected.connect(_treasury_crown_collected)
+        _treasury.exit_requested.connect(_leave_treasury)
+        $PauseMenu.quit_action = _quit_treasury
+        _previous_auto_accept_quit = get_tree().auto_accept_quit
+        get_tree().auto_accept_quit = false
+        get_tree().root.close_requested.connect(_quit_treasury)
         _treasury_switch_hint = _badge($Signs, Color("#b0ebea"))
-        _treasury_switch_hint.hide()
+        _treasury_canon_hint = _badge($Signs, Color("#ffd485"))
         _church_puzzle = ChurchRopePuzzle.new()
         _church_puzzle.name = "ChurchRopePuzzle"
         add_child(_church_puzzle)
@@ -254,6 +268,9 @@ func _build_scenery() -> void:
 
 func _exit_tree() -> void:
     _restore_treasury_window()
+    if _treasury:
+        get_tree().auto_accept_quit = _previous_auto_accept_quit
+        get_tree().root.close_requested.disconnect(_quit_treasury)
     super._exit_tree()
 
 
@@ -585,8 +602,11 @@ func _update_passage_camera() -> void:
     if treasury:
         if not _treasury_view:
             _treasury_window = get_window()
+            _previous_scale_mode = _treasury_window.content_scale_mode
             _previous_scale_aspect = _treasury_window.content_scale_aspect
             _previous_scale_stretch = _treasury_window.content_scale_stretch
+            # Keep the 640 x 360 layout, but draw the articulated brass at window resolution.
+            _treasury_window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
             _treasury_window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
             _treasury_window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
             _scenery.show_treasury_approach(false)
@@ -622,10 +642,18 @@ func _frame_treasury(camera: Camera2D) -> void:
     var view_size := get_viewport_rect().size
     var fit := view_size / frame.size
     var zoom := maxf(fit.x, fit.y)
+    # The two-beat rise brings the dancer and the black-key line into view.
+    var focus := _treasury.dance_focus() if _treasury else 0.0
+    zoom *= 1.0 + focus
     var half_view := view_size * 0.5 / zoom
     var center := frame.get_center()
     var horizontal_slack := maxf(0.0, frame.size.x * 0.5 - half_view.x)
     center.x += clampf(player.position.x - center.x, -horizontal_slack, horizontal_slack)
+    if focus > 0.0:
+        var stage := _treasury.to_global(TreasuryPuzzle.CROWN_PEDESTAL)
+        stage.x += clampf(player.position.x - stage.x, -180.0, 180.0) * 0.4
+        center = center.lerp(stage, focus)
+        center.x = clampf(center.x, frame.position.x + half_view.x, frame.end.x - half_view.x)
     camera.zoom = Vector2.ONE * zoom
     camera.limit_left = floori(frame.position.x)
     camera.limit_right = ceili(frame.end.x)
@@ -639,6 +667,7 @@ func _frame_treasury(camera: Camera2D) -> void:
 func _restore_treasury_window() -> void:
     if not is_instance_valid(_treasury_window):
         return
+    _treasury_window.content_scale_mode = _previous_scale_mode
     _treasury_window.content_scale_aspect = _previous_scale_aspect
     _treasury_window.content_scale_stretch = _previous_scale_stretch
     _treasury_window = null
@@ -669,20 +698,59 @@ func _move_prompt(label: Label, bottom_center: Vector2) -> void:
 
 
 func _update_treasury_prompt() -> void:
-    var piano := _treasury.piano_switch_available()
-    _treasury_switch_hint.visible = piano or _treasury.gravity_switch_available()
-    if not _treasury_switch_hint.visible:
+    _treasury_canon_hint.text = _treasury.canon_hint()
+    _treasury_canon_hint.visible = not _treasury_canon_hint.text.is_empty()
+    if _treasury_canon_hint.visible:
+        _treasury_canon_hint.reset_size()
+        _treasury_canon_hint.scale = Vector2.ONE / player.camera.zoom
+        _move_prompt(_treasury_canon_hint, _treasury.canon_hint_point())
+    var lever := TreasuryPuzzle.PIANO_SWITCH
+    if _treasury.piano_switch_available():
+        _treasury_switch_hint.text = "W  启动琴键"
+    elif _treasury.gravity_switch_available():
+        _treasury_switch_hint.text = "W  反转重力"
+        lever = TreasuryPuzzle.SWITCH
+    else:
+        _treasury_switch_hint.hide()
         return
-    _treasury_switch_hint.text = "W  启动琴键" if piano else "W  反转重力"
+    _treasury_switch_hint.show()
     _treasury_switch_hint.reset_size()
     _treasury_switch_hint.scale = Vector2.ONE / player.camera.zoom
-    var lever := TreasuryPuzzle.PIANO_SWITCH if piano else TreasuryPuzzle.SWITCH
     _move_prompt(_treasury_switch_hint, _treasury.to_global(lever - Vector2(0, 33)))
 
 
+func _treasury_crown_collected() -> void:
+    hud.show_notice("获得宝石皇冠", "")
+    _refresh_pause_abilities()
+
+
+func _leave_treasury() -> void:
+    for route: Dictionary in data["routes"]:
+        if route["x"] == Layout.TREASURY_ARCH_X and route.has("arrival"):
+            _travel(route)
+            return
+
+
+func _quit_treasury() -> void:
+    if _quitting:
+        return
+    _quitting = true
+    var tree := get_tree()
+    if _treasury.contains(player.global_position.x):
+        tree.paused = true
+        $PauseMenu.set_process_unhandled_input(false)
+        _treasury.stop_audio_for_quit()
+        # Allow the audio thread to process the stop requests before the tree is destroyed.
+        var deadline := Time.get_ticks_msec() + 150
+        while Time.get_ticks_msec() < deadline:
+            await tree.process_frame
+    tree.quit()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-    if _treasury and not transferring and not finished and event.is_action_pressed("move_up"):
-        if _treasury.press_switch():
+    if _treasury and not transferring and not finished and not event.is_echo():
+        if (event.is_action_pressed("move_up") and _treasury.press_switch()) \
+                or _treasury.handle_canon_choice(event):
             get_viewport().set_input_as_handled()
             return
     if _church_puzzle and not transferring and not finished:
@@ -975,6 +1043,8 @@ func _refresh_pause_abilities(_id := "") -> void:
     _pause_abilities.text = hud.ability_summary()
     if progress.get(TreasuryPuzzle.KEY_FLAG) == true:
         _pause_abilities.text += "\n教堂钥匙 已持有"
+    if _treasury and progress.get(TreasuryPuzzle.Canon.CROWN_FLAG) == true:
+        _pause_abilities.text += "\n宝石皇冠 已持有"
 
 
 func _badge(parent: Node, color: Color) -> Label:

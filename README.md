@@ -46,6 +46,16 @@
 - 运行 `python art_pipeline/build_descent_passages.py` 可重建九段短廊。运行 `python art_pipeline/build_descent_thresholds.py` 可重建场景里的石阶、门槛和半圈平台栏杆。两个脚本均依赖 Pillow。
 - 原始 CC0 素材与作者来源见 [素材来源](assets/descent/SOURCES.md)。
 
+## 赐器室 · 卡农舞者
+
+单独试玩可在 Godot 打开 [Treasury.tscn](scenes/levels/Treasury.tscn) 按 F6。从开关旁向右走，进入皇冠台座周围 3 米，舞者就会苏醒。也可以先按 W 启动琴键。
+
+- **引身**　站在舞者身边未亮的白键上至少一秒。等她带你转身，在核心发光的 1.2 秒内面向她跳起按 J。累计命中 3 次进入变奏。带位时移动、跳跃或冲刺都能脱离。
+- **变奏**　每 8 拍有 16 个音符，站在白键上可以安全穿过。随后亮相 3 秒，靠近并面向核心按 J。这个阶段累计命中 6 次，或完整避开 3 段旋律，即可进入邀舞。
+- **合奏**　走到她伸出的手边，每 8 拍踩中标亮的白键。跳跃、冲刺或走开可退出，重新接触即可继续。完成尾声的 4 段合奏后，在白键上拾取宝石皇冠。回台座旁按 E 可合奏全曲，按 S 返回断拱廊。
+
+使用 `godot --path . --headless --fixed-fps 60 --script res://tests/treasury_canon_test.gd` 运行交互测试。命令末尾加 `-- --proximity` 可以测试不按开关直接靠近台座的路径。
+
 ## Faultline Station 原型
 
 在 Godot 打开 `scenes/levels/Level1.tscn` 并按 F6 运行原有废弃站区。该场景继续读取 `config/level1_config.json`，使用 `user://progress.json` 存档。
