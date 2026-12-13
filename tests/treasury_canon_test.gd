@@ -60,14 +60,16 @@ func _stand(key: int) -> void:
 
 func _run() -> void:
     initial_scale_mode = root.content_scale_mode
-    var entry: String = ProjectSettings.get_setting("application/run/main_scene")
-    assert(entry == "res://scenes/levels/Treasury.tscn")
-    level = load(entry).instantiate()
+    level = load("res://scenes/levels/Treasury.tscn").instantiate()
     root.add_child(level)
     player = level.player
     room = level._treasury
     boss = room._canon
     room.crown_collected.connect(func(): crowns += 1)
+    _check(level.profession_id == "knight" and level.get_current_profession()["name"] == "骑士",
+        "knight is the default profession")
+    var knight = player.visual.get_node("Knight")
+    _check(knight.visible and knight.texture == knight.IDLE_SHEET, "knight visible on entry")
     _check(boss.phase == boss.Phase.INTRO and boss._running and boss._core_open(),
         "playable at scene creation without input")
     _check(is_equal_approx(room.dance_focus(), 1.0) and is_equal_approx(boss._core_until, 1.2),
@@ -97,6 +99,7 @@ func _check_direct_start() -> void:
     Input.action_press("jump")
     await _tap("attack")
     Input.action_release("jump")
+    _check(boss._core_damage == 0 and not player.slash.visible, "wind-up without duplicate slash")
     await _until(func(): return boss._core_damage == 1, "opening jump hit from spawn", 28)
     await _until(func(): return not boss._core_open(), "opening ends", 75)
     await _until(func(): return boss._core_open(), "next exposure without a mistake", 300)

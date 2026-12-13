@@ -1,6 +1,16 @@
 {
-  "default_profession": "soul_walker",
+  "default_profession": "knight",
   "professions": {
+    "knight": {
+      "name": "骑士",
+      "tuning": {
+        "attack_time": 0.45,
+        "attack_reach": 120,
+        "attack_height": 68,
+        "attack_offset_y": -18,
+        "attack_hit_at": 0.52
+      }
+    },
     "soul_walker": {
       "name": "灵魂行者"
     }

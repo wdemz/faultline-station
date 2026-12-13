@@ -121,11 +121,6 @@ const CHAPTER := {
     "abyss": ["09", "10", "11", "12"],
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
-## 敌人整体倍率（立绘 + 碰撞一起缩放）：越往深处，守卫越大。
-## 改这里就能调三个章节的体型，0 或缺省表示用 gameplay.json 的 enemy.scale。
-## 当前 DescentLayout 里没有 _enemy() 调用（敌人已在 13a2dcc 移除），
-## 这张表先留着，等敌人重新布点时直接生效。
-const ENEMY_SCALE := {"heaven": 2.0, "mortal": 2.5, "abyss": 3.0}
 const ROOMS := [BELFRY, "S3", HEAVEN_HALL, "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
     WORKSHOP, CLINIC, "return", "bridge_gate"]
 
@@ -183,7 +178,7 @@ static func build(key: String, entry: String) -> Dictionary:
             checkpoints = [_checkpoint(BELFRY_CP_WEST, 202, 680),
                 _checkpoint(BELFRY_CP_EAST, 638, 680), _checkpoint(BELFRY_CP_TOWER, 653, 465)]
             routes = [_gate(586, 465, "S3", "", "W  经钟楼前往短梯", 61.0)]
-            signs = [_label(331, 800, "A / D 移动   空格连续跳跃   J 攻击"),
+            signs = [_label(331, 800, "A / D 移动   连按空格续跳   J 攻击"),
                 _label(198, 809, "W / S  攀爬藤蔓"), _label(853, 819, "←  向左找藤蔓"),
                 _label(747, 632, "W / S  攀爬藤蔓")]
         HEAVEN_HALL:

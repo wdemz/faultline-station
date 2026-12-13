@@ -6,6 +6,7 @@ const SHADOW_REACH := 36.0
 
 var actor: Player
 var dust_tint: Color
+var perspective_scale := 1.0
 var _shadow: Sprite2D
 var _dust: CPUParticles2D
 var _feet_y: float
@@ -83,7 +84,7 @@ func _place_shadow(feet: Vector2, grounded: bool) -> void:
     var left := radius if projected_stair else _shadow_radius(Vector2(x, floor_y), -radius)
     var right := radius if projected_stair else _shadow_radius(Vector2(x, floor_y), radius)
     _shadow.global_position = Vector2(x + (right - left) * 0.5, floor_y + 0.75 * actor.gravity_sign())
-    _shadow.global_scale = Vector2((left + right) / 48.0, lerpf(6.0, 10.0, distance) / 48.0)
+    _shadow.global_scale = Vector2((left + right) / 48.0, lerpf(6.0, 10.0, distance) / 48.0) * perspective_scale
     _shadow.self_modulate = Color(0.036, 0.043, 0.064, 0.74 * pow(1.0 - distance, 1.6))
 
 
@@ -131,7 +132,7 @@ func _make_landing_dust() -> CPUParticles2D:
 
 func _process(delta: float) -> void:
     _elapsed += delta
-    scale = Vector2(1.0 + _compression * 0.35, 1.0 - _compression)
+    scale = Vector2(1.0 + _compression * 0.35, 1.0 - _compression) * perspective_scale
     position.y = _feet_y - (_feet_y + 1.0) * scale.y
     match actor.state:
         State.RUN:

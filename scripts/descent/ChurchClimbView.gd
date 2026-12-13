@@ -3,6 +3,7 @@ extends Node2D
 const WALL := preload("res://assets/descent/church_puzzle/wall_cathedral.png")
 const WALL_FRAME := Vector2(640, 360)
 const CLIMBER := preload("res://assets/descent/church_puzzle/climber.png")
+const Knight = preload("res://scripts/player/Knight.gd")
 const GRIPS := [
     Vector2(100, 182), Vector2(150, 166), Vector2(202, 170), Vector2(248, 154),
     Vector2(295, 162), Vector2(342, 152), Vector2(394, 164), Vector2(437, 150),
@@ -16,6 +17,7 @@ const JADE := Color("#85c8ba")
 const BRASS := Color("#d6a567")
 
 var _climber: Sprite2D
+var _knight := false
 var _mechanism: Node2D
 var _hand_x := GRIPS[0].x
 var _pulled := 0.0
@@ -39,7 +41,15 @@ func _ready() -> void:
     move_climber(0.0, 0.0)
 
 
-func start(solved: bool) -> void:
+func start(solved: bool, knight := false) -> void:
+    _knight = knight
+    if _knight:
+        Knight.configure_sprite(_climber)
+    else:
+        _climber.texture = CLIMBER
+        _climber.hframes = 3
+        _climber.vframes = 1
+        _climber.offset = Vector2.ZERO
     _hand_x = GRIPS[0].x
     _pulled = 1.0 if solved else 0.0
     _climber.flip_h = false
@@ -51,6 +61,12 @@ func move_climber(direction: float, delta: float) -> void:
     var moved := not is_equal_approx(target, _hand_x)
     _hand_x = target
     var hand := _course_position()
+    if _knight:
+        # Hands pass one another once per stone. The rear view works both ways.
+        var step := fposmod(_hand_x - GRIPS[0].x, 48.0) / 48.0
+        _climber.frame_coords = Vector2i(floori(step * Knight.FRAMES), Knight.ROWS.find(&"traverse"))
+        _climber.position = hand + Vector2(0, Knight.GRIP_HEIGHT)
+        return
     var frame := 1 + floori(_hand_x / 11.0) % 2 if moved else 0
     _climber.frame = frame
     _climber.flip_h = direction < 0.0 if moved else _climber.flip_h
@@ -78,7 +94,12 @@ func is_at_lever() -> bool:
 
 func pull(amount: float) -> void:
     _pulled = amount
-    _climber.frame = 2
+    if _knight:
+        # The free hand traces the knob's arc relative to the last handhold.
+        _climber.position = GRIPS[-1] + Vector2(0, Knight.GRIP_HEIGHT)
+        _climber.frame_coords = Vector2i(roundi(amount * (Knight.FRAMES - 1)), Knight.ROWS.find(&"lever"))
+    else:
+        _climber.frame = 2
     _climber.flip_h = false
     _mechanism.queue_redraw()
 

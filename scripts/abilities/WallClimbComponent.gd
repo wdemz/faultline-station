@@ -8,15 +8,18 @@ func priority() -> int:
 func apply_motion(player, input: Dictionary) -> bool:
     if input["x"] == 0.0 or input["y"] == 0.0 or input["jump"]:
         return false
+    if input["y"] > 0.0 and player.is_grounded():
+        return false
     var down: float = player.gravity_sign()
     var from: Vector2 = player.global_position + Vector2(0, player.body_half_height() * down)
     var reach: float = player.body_half_width() + float(params["wall_probe"])
     var query := PhysicsRayQueryParameters2D.create(
-        from, from + Vector2(input["x"] * reach, 0), Constants.WALL
+        from, from + Vector2(signf(input["x"]) * reach, 0), Constants.WALL
     )
     if player.get_world_2d().direct_space_state.intersect_ray(query).is_empty():
         return false
     var speed: float = params["climb_speed"] if input["y"] < 0.0 else params["descent_speed"]
+    player.motion_action = &"wall"
     player.velocity.y = input["y"] * speed * down
     return true
 

@@ -7,6 +7,7 @@ enum Phase { FLOOR, ROPE, TURN_TO_WALL, WALL, RETURN }
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Player = preload("res://scripts/player/PlayerController.gd")
+const Knight = preload("res://scripts/player/Knight.gd")
 const Rope = preload("res://scripts/levels/BelfryRope.gd")
 const Wall = preload("res://scripts/descent/ChurchClimbView.gd")
 const HUD = preload("res://scripts/ui/HUD.gd")
@@ -14,7 +15,8 @@ const HANGING := preload("res://assets/descent/church_puzzle/hanging.png")
 const CENTER := Layout.CHURCH_LIFT_FEET.x
 const ANCHOR := Vector2(CENTER, -144)
 const GRAB_POINT := Vector2(CENTER + 139.0, -12.0)
-const GRAB_AREA := Rect2(GRAB_POINT - Vector2(22, 36), Vector2(53, 52))
+# Include the apex of the shortest permitted swing, even between physics ticks.
+const GRAB_AREA := Rect2(GRAB_POINT - Vector2(22, 42), Vector2(53, 58))
 const HAND_OFFSET := Vector2(0, -18)
 const HIGHLIGHT := Color("#9cd8c4")
 
@@ -26,6 +28,7 @@ var active: bool:
 var _phase := Phase.FLOOR
 var _solved := false
 var _player: Player
+var _hand_offset := HAND_OFFSET
 var _rope: Rope
 var _hanging: Sprite2D
 var _wall: Wall
@@ -38,12 +41,17 @@ var _reveal_pending := false
 
 func build(player: Player, solved: bool) -> void:
     _player = player
+    if _player.attack_in_sprite:
+        _hand_offset = Vector2(0, _player.body_half_height() - Knight.GRIP_HEIGHT)
     _solved = solved
     z_index = 3
     _rope = Rope.new()
     _rope.name = "NaveRope"
     _rope.position = ANCHOR
     _rope.rope_length = 181.0
+    # A grip too high up on this short rope cannot reach the opposite wall
+    # even at the swing limit. Reserve the bottom four knots for this puzzle.
+    _rope.minimum_grip_ratio = 0.86
     add_child(_rope)
     _hanging = Sprite2D.new()
     _hanging.texture = HANGING
@@ -92,15 +100,15 @@ func handle_input(event: InputEvent) -> bool:
 
 
 func _grab_rope() -> bool:
-    var hand := _player.global_position + HAND_OFFSET
-    if not _rope.try_grab(hand, _player.velocity):
+    var hand := _player.global_position + _hand_offset
+    if _player.hurt_left > 0.0 or not _rope.try_grab(hand, _player.velocity):
         return false
     _phase = Phase.ROPE
     _player.set_physics_process(false)
-    _player.attack_left = 0.0
-    _player.slash.hide()
-    _player.visual.hide()
-    _hanging.show()
+    _player.cancel_actions()
+    _player.motion_action = &"swing"
+    _player.visual.visible = _player.attack_in_sprite
+    _hanging.visible = not _player.attack_in_sprite
     _follow_rope()
     return true
 
@@ -128,7 +136,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _follow_rope() -> void:
-    _player.global_position = _rope.handle() - HAND_OFFSET
+    _player.global_position = _rope.handle() - _hand_offset
     _player.velocity = _rope.release_speed()
     _hanging.rotation = -_rope.angle * 0.23
 
@@ -149,18 +157,19 @@ func _release_grip() -> void:
 func _turn_to_wall() -> void:
     _phase = Phase.TURN_TO_WALL
     _release_grip()
-    _wall.start(_solved)
+    _wall.start(_solved, _player.attack_in_sprite)
     _wall.position.x = 34.0
     _wall.modulate.a = 0.0
     _wall.show()
     _turn = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
-    _turn.tween_property(_player, "global_position", GRAB_POINT - HAND_OFFSET, 0.19)
+    _turn.tween_property(_player, "global_position", GRAB_POINT - _hand_offset, 0.19)
     _turn.tween_property(_hanging, "rotation", 0.0, 0.19)
     _turn.tween_property(_wall, "position:x", 0.0, 0.46)
     _turn.tween_property(_wall, "modulate:a", 1.0, 0.40)
     _turn.chain().tween_callback(func() -> void:
         _phase = Phase.WALL
         _hanging.hide()
+        _player.visual.hide()
     )
 
 
@@ -180,6 +189,8 @@ func _return_to_nave(reveal: bool) -> void:
     _phase = Phase.RETURN
     _player.position = Vector2(CENTER + (64.0 if reveal else 179.0), Layout.FLOOR - 53.0)
     _player.velocity = Vector2.ZERO
+    _player.motion_action = &""
+    _player.cue_action(&"vault", 0.44)
     _player.visual.show()
     _player.camera.reset_smoothing()
     _player.reset_physics_interpolation()
@@ -196,6 +207,7 @@ func _return_to_nave(reveal: bool) -> void:
 func _resume_play() -> void:
     _phase = Phase.FLOOR
     _drop_requested = false
+    _player.motion_action = &""
     _hanging.hide()
     _player.visual.show()
     _player.set_physics_process(true)
@@ -227,7 +239,7 @@ func _process(_delta: float) -> void:
     if enabled and _player.health > 0:
         match _phase:
             Phase.FLOOR:
-                var hand := _player.global_position + HAND_OFFSET
+                var hand := _player.global_position + _hand_offset
                 if absf(hand.x - CENTER) < 105.0 and _rope.can_grab(hand):
                     message = "W  抓住软绳"
             Phase.ROPE:

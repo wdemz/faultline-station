@@ -4,7 +4,7 @@
 
 ## 运行
 
-使用 Godot 4.7.2 导入本目录中的 `project.godot`，按 F5 或执行 `godot --path .` 直接进入卡农舞者 Boss 战。要从序章开始，打开 [SkyBelfry.tscn](scenes/levels/SkyBelfry.tscn) 按 F6。项目使用 Compatibility 渲染器，逻辑分辨率 640 × 360，默认窗口 1280 × 720。
+使用 Godot 4.7.2 导入本目录中的 `project.godot`，按 F5 或执行 `godot --path .` 从序章[云上钟楼](scenes/levels/SkyBelfry.tscn)的黄昏桥台开始。要直接试玩卡农舞者 Boss 战，打开 [Treasury.tscn](scenes/levels/Treasury.tscn) 按 F6。项目使用 Compatibility 渲染器，逻辑分辨率 640 × 360，默认窗口 1280 × 720。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -37,7 +37,7 @@
 
 在 Godot 打开 [钟表工坊](scenes/levels/ClockWorkshop.tscn) 并按 F6 可直接试玩。沿平地走过钟表台，碰到修理锤即可拾取。靠近钟表台后方的大蓝窗，按 J 敲碎玻璃，再按 W 翻过窗框进入诊所。检查点和手动存档会保存锤子与玻璃的状态。
 
-从黄昏桥台向左爬藤蔓或连续跳跃到达②平台。在②平台右缘向右跳，空中按住 W 抓绳。按住 D 荡向③平台，再按空格松手。走到④钟楼塔脚按 J，铜钟会响起并左右摆动。按 W 前往短梯，沿短梯进入天界。云上钟楼支持地图、检查点和暂停菜单存读档。旧版化神桥外的存档会载入新的桥台起点。
+从黄昏桥台向左爬藤蔓或连续跳跃到达②平台。在②平台右缘向右跳，空中按住 W 抓绳。按住 D 荡向③平台，再按空格松手。走到④钟楼塔脚，按 J 敲响铜钟开启出口，再按 W 前往短梯。云上钟楼支持地图、检查点和暂停菜单存读档。旧版化神桥外的存档会载入新的桥台起点。
 
 - 改房间位置、路线、地板和拾取点，编辑 `scripts/descent/DescentLayout.gd`。
 - 打开 `scenes/levels/DescentParallaxPreview.tscn` 并按 F6 查看三层路线和各房间。用左右键查看路线接缝，用 Page Up / Page Down 切换预览。
@@ -48,13 +48,31 @@
 
 ## 赐器室 · 卡农舞者
 
-进入 [琴厅](scenes/levels/Treasury.tscn) 即开战。默认开局站在舞者左侧的白键上，面朝核心。按空格跳起并按 J 即可命中，首个窗口持续 1.2 秒。
+进入 [琴厅](scenes/levels/Treasury.tscn) 即开战。默认角色为骑士，开局站在舞者左侧的白键上。首个窗口持续 1.2 秒，按空格同时按 J 跳斩，剑挥到核心时计算命中。
 
 - **引身**　每轮第 6 拍舞者转身亮出核心，累计命中 3 次进入变奏。站在她身边未亮的白键上至少一秒，还会触发引身带位，可用移动、跳跃或冲刺脱离。
 - **变奏**　每 8 拍有 16 个音符，站在白键上可以安全穿过。随后亮相 3 秒，靠近并面向核心按 J。这个阶段累计命中 6 次，或完整避开 3 段旋律，即可进入邀舞。
 - **合奏**　走到她伸出的手边，每 8 拍踩中标亮的白键。跳跃、冲刺或走开可退出，重新接触即可继续。完成尾声的 4 段合奏后，在白键上拾取宝石皇冠。回台座旁按 E 可合奏全曲，按 S 返回断拱廊。
 
 使用 `godot --path . --headless --fixed-fps 60 --script res://tests/treasury_canon_test.gd` 测试直接开战、首次命中、三阶段交互和谢幕奖励。
+
+## 骑士动作
+
+骑士采用银甲和红披风的像素造型。脚底是所有动作的定位点，站立时含盔缨约 62 像素。身体碰撞框仍为 22 × 32，披风、盔缨和剑光不参与受伤判定。
+
+- 按 J 出招后可以后退，出剑方向保持到收招。空中按 J 向下劈，钟下按 J 自动转向铜钟并向上敲击。剑光到达目标时才结算命中。
+- 在藤蔓上松开 W 或 S 可停住，爬到顶端会自动翻上平台。荡绳时按空格放手。教堂按 W 抓绳，向右荡到墙沿后按住 W，再用 A / D 横移到拉杆前按 W。拉下拉杆后，在下层按 E 重新乘梯。
+- 钟表工坊的锤子自动拾取。面向蓝窗按 J 挥锤，回到地面再按 W 翻窗。过门、抓绳、受击和死亡会中断当前挥击。
+
+两张图集由 [像素绘制脚本](art_pipeline/build_knight.mjs) 生成。已有图集可直接运行，重绘时在项目根目录用 Node.js 22.15 或更高版本执行 `node art_pipeline/build_knight.mjs`。每行 12 帧，行序、脚底定位和动作选择见 [Knight.gd](scripts/player/Knight.gd)。常规动作使用 112 × 88 单元格，挥击使用 208 × 112 单元格。抓绳握点在脚底正上方 61 像素。
+
+以下测试在独立运动场景或内存存档中运行。
+
+```powershell
+godot --path . --headless --fixed-fps 60 --script res://tests/knight_motion_test.gd
+godot --path . --headless --fixed-fps 60 --script res://tests/knight_belfry_test.gd
+godot --path . --headless --fixed-fps 60 --script res://tests/knight_interactions_test.gd
+```
 
 ## Faultline Station 原型
 

@@ -2,7 +2,7 @@ extends Node2D
 
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Player = preload("res://scripts/player/PlayerController.gd")
-const Knight = preload("res://scripts/player/Knight.gd")
+const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Curtain = preload("res://scripts/descent/HeavenHallWaterCurtain.gd")
 const LIP_SHADER := preload("res://scripts/descent/HeavenLiftLip.gdshader")
 const ART := "res://assets/descent/heaven_lift/"
@@ -10,7 +10,6 @@ const FLOOR_HOME := Vector2(Layout.ROOM_WIDTH * 0.5, Layout.HEAVEN_HALL_FLOOR)
 const REAR_HOME := Vector2(FLOOR_HOME.x, Curtain.REFLECTION_SOLE_Y)
 const CRYSTAL_OFFSET := Vector2(34.0, -24.0)
 const BOARDING_RADIUS := 43.0
-const IMPACT_TIME := 0.085
 const DEPARTURE_TIME := 0.24
 const REAR_TRAVEL := 0.93
 const FLOOR_TRAVEL := 1.36
@@ -21,8 +20,7 @@ const LIP_Y := FLOOR_HOME.y + 14.0
 
 var riding := false
 var _player: Player
-## 升降台只用到 material 与 actor；Pilgrim 退役后玩家精灵统一是 Knight。
-var _pilgrim: Knight
+var _pilgrim: Pilgrim
 var _curtain: Curtain
 var _rear: Node2D
 var _floor: Sprite2D
@@ -34,9 +32,9 @@ var _time := 0.0
 var _shatter := SHARD_TIME
 
 
-func build(sprite: Knight, curtain: Curtain) -> void:
-    _pilgrim = sprite
-    _player = sprite.actor
+func build(pilgrim: Pilgrim, curtain: Curtain) -> void:
+    _pilgrim = pilgrim
+    _player = pilgrim.actor
     _curtain = curtain
     # Both carriages sit inside the water shader's backdrop capture.
     z_index = 2
@@ -94,12 +92,12 @@ func ride() -> void:
     _curtain.lift_sole = reflection_start
     _pilgrim.material = _lip
 
-    var strike := create_tween()
-    strike.tween_interval(IMPACT_TIME)
-    strike.tween_callback(_shatter_crystal)
+    # ride() starts on the actual hit. Only the follow-through remains.
+    _shatter_crystal()
     var swing := create_tween()
     swing.tween_property(_player, "attack_left", 0.0, DEPARTURE_TIME)
-    swing.tween_callback(_player.slash.hide)
+    swing.tween_callback(_player.cancel_actions)
+    swing.tween_callback(_player.cue_action.bind(&"interact", 0.48))
 
     var travel := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
     travel.tween_method(_move_rear.bind(reflection_start), 0.0, -164.0, REAR_TRAVEL).set_delay(DEPARTURE_TIME)

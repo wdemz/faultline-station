@@ -7,6 +7,7 @@ const DANCER_SCALE := 1.2
 const Pose = Ballerina.Pose
 const GOLD := Color("#ffd485")
 const WHITE := Color("#fff3d6")
+const CORE_FLASH_TIME := 0.2
 const BEAT := Score.TICKS_PER_BEAT
 const HALF := BEAT / 2
 const PHRASE := 8 * BEAT
@@ -78,6 +79,8 @@ var _motion_started := 0.0
 var _motion_duration := 0.0
 var _hop_height := 0.0
 var _core_until := -1.0
+var _core_flash_left := 0.0
+var _core_flash_at := Vector2.ZERO
 var _feedback_left := 0.0
 var _player_key := -1
 var _previous_player := Vector2.ZERO
@@ -361,6 +364,7 @@ func _guide_player() -> void:
         return
     _guiding = true
     _guide_from = _room_player().x
+    _player.cue_action(&"dance", Score.BEAT_SECONDS)
     _facing = signf(_keys[_correct_white].x - _guide_from)
     _set_pose(Pose.TURN, Score.BEAT_SECONDS)
 
@@ -406,6 +410,7 @@ func _reminder_kick() -> void:
     if _player_key != dipped_key:
         return
     _player.take_reminder_damage(0.04)
+    _player.cue_action(&"hurt", 0.14)
     # PlayerController applies gravity before the first movement sample.
     _player.velocity.y = -gravity * (lift_time + 0.5 / Engine.physics_ticks_per_second)
     _move(aside, lift_time, 0.0, lift_time)
@@ -499,10 +504,15 @@ func _track_invitation() -> void:
         if stepped_away and outside_reach:
             _invite_needs_approach = false
         return
+    if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash"):
+        _invite_accepted = false
+        return
     var closest := hand.clamp(player_at - body, player_at + body)
     if hand.distance_to(closest) <= HAND_REACH:
+        if not _invite_accepted:
+            _player.cue_action(&"interact", HALF_SECONDS)
         _invite_accepted = true
-    elif absf(hand.x - player_at.x) > 72.0 or Input.is_action_just_pressed("jump"):
+    elif absf(hand.x - player_at.x) > 72.0:
         _invite_accepted = false
 
 
@@ -532,6 +542,7 @@ func _track_duet_keys() -> void:
         _duet_exit_x = _player.global_position.x
         _motion_duration = 0.0
         goal_key = -1
+        _player.cue_action(&"", 0.0)
         _clear_player_pose()
         _figure.position.y = _floor
         _face_player()
@@ -557,6 +568,7 @@ func _duet_tick(tick: int, local: int) -> void:
         var target := _keys[key] - Vector2(_facing * 20.0, 0)
         _move(target, Score.BEAT_SECONDS, 3.0)
         _set_pose(Pose.DUET, Score.BEAT_SECONDS)
+        _player.cue_action(&"dance", Score.BEAT_SECONDS)
     if local >= PHRASE:
         if _duet_step:
             if _duet_count + 1 == _duet_length and _duet_turning and _elapsed < _pose_started + _pose_duration:
@@ -592,6 +604,7 @@ func _start_bow(tick: int) -> void:
     goal_key = -1
     _face_player()
     _set_pose(Pose.BOW, Score.BEAT_SECONDS)
+    _player.cue_action(&"bow", Score.BEAT_SECONDS)
 
 
 func _bow_tick(tick: int, local: int) -> void:
@@ -657,14 +670,22 @@ func _update_motion(delta: float) -> void:
     if pose_progress >= 1.0 and _pose in [Pose.SIDE, Pose.POINT, Pose.DUET]:
         if _pose == Pose.DUET:
             _facing *= -1.0
-            _player.facing *= -1.0
+            if _player.attack_left == 0.0:
+                _player.facing *= -1.0
+                _player.visual.scale.x = _player.facing
         _pose = Pose.REST
         _duet_turning = false
     _figure.animate(_pose, _facing, pose_progress, _core_open(), _feedback_left / 0.2)
+    # The knight turns and bows in its own frames. Scaling the whole visual
+    # through zero made it vanish at the half-beat and displaced its boots.
+    if _player.attack_in_sprite:
+        return
     if (phase == Phase.BOW and _pose == Pose.BOW) or (phase == Phase.DUET and _duet_turning):
         _player.visual.rotation = 0.26 * sin(PI * pose_progress) * _player.facing
         if _duet_turning:
-            _player.visual.scale.x = _player.facing * cos(PI * pose_progress)
+            var turn := cos(PI * pose_progress)
+            var width := maxf(absf(turn), 0.4) * (-1.0 if turn < 0.0 else 1.0)
+            _player.visual.scale.x = _player.facing * width
         _player_performing = true
     else:
         _clear_player_pose()
@@ -674,6 +695,7 @@ func _update_guidance() -> void:
     if not _player.is_on_floor() or not is_zero_approx(Input.get_axis("move_left", "move_right")) \
             or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash"):
         _guiding = false
+        _player.cue_action(&"", 0.0)
         return
     var progress := smoothstep(0.0, Score.BEAT_SECONDS, _elapsed - _pose_started)
     var target_x := lerpf(_guide_from, _keys[_correct_white].x, progress)
@@ -711,11 +733,13 @@ func _update_notes(delta: float) -> void:
             _note_projectiles.remove_at(index)
             _wave_hit = true
             _player.take_reminder_damage(0.03)
+            _player.cue_action(&"hurt", 0.14)
             _feedback_left = 0.2
             _play_voice(_sounds.back(), -22.0)
 
 
 func _update_lights(delta: float) -> void:
+    _core_flash_left = maxf(0.0, _core_flash_left - delta)
     for key: int in key_glows.keys():
         key_glows[key] = maxf(0.0, key_glows[key] - delta * 3.0)
         if key_glows[key] == 0.0:
@@ -724,6 +748,7 @@ func _update_lights(delta: float) -> void:
 
 
 func _clear_hazards() -> void:
+    _core_flash_left = 0.0
     _note_projectiles.clear()
     safe_keys.clear()
     key_glows.clear()
@@ -788,6 +813,8 @@ func _on_player_attack(slash: Rect2) -> void:
     if _core_open() and slash.grow(12.0).has_point(_figure.core_point()):
         _core_damage = mini(_core_damage + int(_player.tuning["attack_damage"]),
             INTRO_CORE if phase == Phase.INTRO else VARIATION_CORE)
+        _core_flash_at = to_local(_figure.core_point())
+        _core_flash_left = CORE_FLASH_TIME
         _play_voice(_feedback_tone, -16.0)
     elif phase == Phase.INTRO and _figure.body_intersects(slash):
         _feedback_left = 0.2
@@ -882,9 +909,24 @@ func status_point() -> Vector2:
     return _pedestal - Vector2(0, 110)
 
 
+func _draw_core_flash() -> void:
+    # Keep the sparks at the contact point even if the gear retracts.
+    var strength := _core_flash_left / CORE_FLASH_TIME
+    var travel := 1.0 - strength * strength
+    draw_circle(_core_flash_at, 14.0 + 7.0 * travel, Color(GOLD, 0.5 * strength))
+    for i in 8:
+        var ray := Vector2.from_angle(TAU * i / 8.0 - 0.2)
+        var radius := 12.0 + travel * (20.0 if i % 2 == 0 else 12.0)
+        var tip := _core_flash_at + ray * radius
+        draw_line(tip - ray * 10.0 * strength, tip, Color(WHITE, strength), 1.5)
+        draw_circle(tip + ray * 3.0, 1.6, Color(GOLD, strength))
+
+
 func _draw() -> void:
     if not visible:
         return
+    if _core_flash_left > 0.0:
+        _draw_core_flash()
     if phase == Phase.INVITE or (phase == Phase.DUET and goal_key >= 0):
         var hand := to_local(_figure.hand_point())
         var pulse := 0.5 + 0.5 * sin(TAU * _elapsed / Score.BEAT_SECONDS)
@@ -904,7 +946,8 @@ func _draw() -> void:
                 Color("#413135", alpha))
             draw_rect(Rect2(note.at.round() + mark.position, mark.size), Color(GOLD, alpha))
     if phase in [Phase.INTRO, Phase.VARIATION] and _core_open():
-        var at := Vector2(_figure.position.x - 24.0, to_local(_figure.crown_point()).y - 13.0)
+        # Leave the jumping knight and the arc across the crown unobstructed.
+        var at := Vector2(_figure.position.x - 24.0, to_local(_figure.crown_point()).y - 72.0)
         var remaining := TOTAL_CORE - _core_damage - (INTRO_CORE if phase == Phase.VARIATION else 0)
         draw_rect(Rect2(at, Vector2(48, 4)), Color("#352b28"))
         draw_rect(Rect2(at, Vector2(48.0 * remaining / TOTAL_CORE, 3)), GOLD)

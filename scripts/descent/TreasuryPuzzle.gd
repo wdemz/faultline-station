@@ -152,6 +152,8 @@ func press_gravity_switch() -> bool:
     inverted = true
     _progress[GRAVITY_FLAG] = true
     _player.velocity = Vector2.ZERO
+    _player.cancel_actions()
+    _player.cue_action(&"interact", 0.32)
     _player.set_gravity_inverted(true)
     _player.camera.enabled = false
     _switch.modulate = MINT
@@ -184,6 +186,7 @@ func handle_canon_choice(event: InputEvent) -> bool:
     if not enabled or inverted or not _canon.has_choices() or not _at_canon_choices():
         return false
     if event.is_action_pressed("interact"):
+        _player.cue_action(&"interact", 0.34)
         _canon.replay()
         return true
     if event.is_action_pressed("move_down"):

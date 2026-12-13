@@ -14,6 +14,9 @@ func tick(player, delta: float) -> void:
     if player.is_grounded() and remaining == 0.0:
         used_in_air = false
 
+func cancel_motion() -> void:
+    remaining = 0.0
+
 func apply_motion(player, input: Dictionary) -> bool:
     if input["dash"] and remaining == 0.0 and cooldown == 0.0 and not used_in_air:
         remaining = float(params["duration"])
@@ -22,6 +25,9 @@ func apply_motion(player, input: Dictionary) -> bool:
         used_in_air = true
     if remaining <= 0.0:
         return false
+    player.motion_action = &"dash"
+    player.motion_progress = 1.0 - remaining / float(params["duration"])
+    player.facing = direction
     player.velocity = Vector2(direction * float(params["dash_speed"]), 0)
     return true
 

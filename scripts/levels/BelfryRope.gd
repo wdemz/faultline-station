@@ -13,6 +13,7 @@ const GRIP_SLACK := 0.02
 
 @export var rope_length := LENGTH
 
+var minimum_grip_ratio := GRIP_START / LENGTH
 var angle := 0.0
 var angular_velocity := 0.0
 var guide_visible := false
@@ -64,7 +65,7 @@ func _closest_grip(hand: Vector2) -> int:
     var local_hand := to_local(hand)
     var closest_distance := GRAB_RADIUS * GRAB_RADIUS
     var closest_index := -1
-    var grip_start := GRIP_START / LENGTH * SEGMENT_COUNT
+    var grip_start := minimum_grip_ratio * SEGMENT_COUNT
     var first_segment := floori(grip_start)
     for index in range(first_segment, SEGMENT_COUNT):
         var start := _points[index]

@@ -4,6 +4,7 @@ const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
 const Player = preload("res://scripts/player/PlayerController.gd")
 const SHARD_LIFE := 0.64
+const STRIKE_TIME := 0.48
 const INK := Color("#101923")
 const BRASS := Color("#966338")
 const GOLD := Color("#e0ab63")
@@ -51,7 +52,6 @@ func build(player: Player, progress: Dictionary) -> void:
         _pickup.add_child(collider)
         add_child(_pickup)
         _pickup.body_entered.connect(_collect_hammer)
-    _player.slash.self_modulate.a = 0.0 if has_hammer else 1.0
     _player.attack_started.connect(_strike_glass)
 
 
@@ -59,7 +59,7 @@ func _collect_hammer(body: Node2D) -> void:
     if body != _player or has_hammer or _player.health <= 0:
         return
     _progress["workshop_hammer"] = true
-    _player.slash.self_modulate.a = 0.0
+    _player.cue_action(&"pickup", 0.34)
     _pickup.queue_free()
     hammer_collected.emit()
 
@@ -69,7 +69,7 @@ func _glass_is_broken() -> bool:
 
 
 func _strike_glass() -> void:
-    if is_striking or not has_hammer or _glass_is_broken() or not _player.is_on_floor():
+    if is_striking or not has_hammer or _glass_is_broken() or not _player.is_on_floor() or _player.velocity.y < 0.0:
         return
     var distance := (Layout.WORKSHOP_WINDOW.x - _player.position.x) * _player.facing
     var reach := float(_player.tuning["attack_reach"])
@@ -78,20 +78,22 @@ func _strike_glass() -> void:
 
     is_striking = true
     var floor_position := _player.position
-    var table_position := Layout.WORKSHOP_WINDOW + Vector2(-22.0 * _player.facing, -4.0)
+    var table_position := Layout.WORKSHOP_WINDOW - Vector2(25.0 * _player.facing, _player.body_half_height())
     _player.set_physics_process(false)
     _player.velocity = Vector2.ZERO
+    _player.cancel_actions()
+    _player.cue_action(&"hammer", STRIKE_TIME)
     var climb := create_tween()
-    climb.tween_property(_player, "position", table_position, 0.24).set_trans(Tween.TRANS_SINE)
+    climb.tween_property(_player, "position", table_position, STRIKE_TIME * 0.5).set_trans(Tween.TRANS_SINE)
     await climb.finished
     _progress["workshop_glass_broken"] = true
     _shatter_time = 0.0
     glass_broken.emit()
     var descend := create_tween()
     descend.tween_interval(0.12)
+    descend.tween_callback(_player.cue_action.bind(&"vault", 0.24))
     descend.tween_property(_player, "position", floor_position, 0.24).set_trans(Tween.TRANS_SINE)
     await descend.finished
-    _player.attack_left = 0.0
     _player.set_physics_process(true)
     is_striking = false
 
@@ -115,10 +117,9 @@ func _draw() -> void:
         draw_rect(Rect2(marker, Vector2(5, 2)), ICE)
         draw_rect(Rect2(marker + Vector2(1, 2), Vector2(3, 2)), ICE)
         draw_rect(Rect2(marker + Vector2(2, 4), Vector2.ONE), ICE)
-    elif _player.attack_left > 0.0 and _player.health > 0:
-        var phase := 1.0 - _player.attack_left / float(_player.tuning["attack_time"])
-        if is_striking:
-            phase = 0.75 if _glass_is_broken() else 0.25
+    elif is_striking and not _player.attack_in_sprite and _player.health > 0:
+        # The knight already carries the hammer in the strike animation.
+        var phase := 0.75 if _glass_is_broken() else 0.25
         var hand := _player.position + Vector2(_player.facing * lerpf(8.0, 22.0, phase), -4)
         _draw_hammer(hand.round(), _player.facing * lerpf(-1.5, 1.2, phase))
     if _shatter_time < SHARD_LIFE:

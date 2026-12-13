@@ -3,6 +3,7 @@ extends "res://scripts/levels/Level.gd"
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
+const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Knight = preload("res://scripts/player/Knight.gd")
 const Sentinel = preload("res://scripts/descent/Sentinel.gd")
 const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
@@ -14,7 +15,7 @@ const ChurchLiftPlatform = preload("res://scripts/descent/ChurchLiftPlatform.gd"
 const ChurchRopePuzzle = preload("res://scripts/descent/ChurchRopePuzzle.gd")
 const TreasuryPuzzle = preload("res://scripts/descent/TreasuryPuzzle.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
-const KNIGHT_SHEET = preload("res://assets/descent/player/knight_idle2_sheet.png")
+const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
 const SAVE_SHRINE = preload("res://scenes/items/DescentSaveShrine.tscn")
 const RELICS := {
@@ -27,6 +28,10 @@ const ABYSS_FLOOR_LAYOUT_VERSION := 2
 const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
 const CHURCH_CRYSTAL_BROKEN := "church_crystal_broken"
 const CHURCH_RELIEF_OPEN := "church_relief_open"
+# The painted threshold is 53 logical pixels behind the floor's walking line.
+const CHURCH_AISLE_DEPTH := 53.0
+const CHURCH_AISLE_HALF_WIDTH := 48.0
+const CHURCH_AISLE_SPEED := 66.0
 
 @export var initial_section := "S3"
 @export var start_at_piano := false
@@ -51,7 +56,10 @@ var _hall_lift: HeavenHallLift
 var _hall_lift_hint: Label
 var _church_lift: ChurchLiftPlatform
 var _church_puzzle: ChurchRopePuzzle
-var _church_lift_hint: Label
+var _church_floor_hint: Label
+var _church_pilgrim: Pilgrim
+var _church_relief_revealed := false
+var _walking_church_aisle := false
 var _church_lift_arriving := false
 var _church_lift_boarding := false
 var _treasury: TreasuryPuzzle
@@ -165,11 +173,20 @@ func _ready() -> void:
     _update_passage_camera()
     for shape in player.visual.get_children():
         shape.hide()
-    var sprite := Knight.new()
+    var sprite: Pilgrim
+    if profession_id == "knight":
+        sprite = Knight.new()
+        sprite.name = "Knight"
+        # Gameplay settings are cached and shared with other levels.
+        player.tuning = player.tuning.merged(get_current_profession()["tuning"], true)
+    else:
+        sprite = Pilgrim.new()
+        sprite.texture = PILGRIM_SHEET
+        sprite.hframes = 4
     sprite.actor = player
     sprite.dust_tint = Color(Layout.PALETTE[data["realm"]], 0.47)
-    sprite.texture = KNIGHT_SHEET
     player.visual.add_child(sprite)
+    EventBus.item_collected.connect(func(_item: String) -> void: player.cue_action(&"pickup", 0.32))
     if section == Layout.HEAVEN_HALL:
         var water_curtain := HeavenHallWaterCurtain.new()
         water_curtain.name = "HeavenHallWaterCurtain"
@@ -179,9 +196,7 @@ func _ready() -> void:
         _hall_lift.name = "HeavenHallLift"
         add_child(_hall_lift)
         _hall_lift.build(sprite, water_curtain)
-        player.attack_started.connect(_try_heaven_hall_lift)
-    # 挥剑改由 Knight 精灵的 attack 图集表现，slash 多边形不再显示；
-    # 这里保留上色调用，因为谜题脚本仍会操作 slash 的显隐与透明度。
+        player.attack_hit_frame.connect(_try_heaven_hall_lift)
     player.slash.color = Color("#f8ddad99")
     _style_interface()
     if _hall_lift:
@@ -230,6 +245,16 @@ func _ready() -> void:
         _church_puzzle.lever_pulled.connect(func() -> void: progress[CHURCH_RELIEF_OPEN] = true)
         _church_puzzle.returned_after_pull.connect(_turn_church_relief)
         _scenery.set_church_relief_turn(1.0 if relief_open else 0.0)
+        _church_relief_revealed = relief_open
+        _church_pilgrim = sprite
+        _church_floor_hint = _badge($Signs, Color("#e1bd83"))
+        _church_floor_hint.hide()
+        player.ground_motion = _walk_church_aisle
+        player.died.connect(func() -> void: _walking_church_aisle = false)
+        _walking_church_aisle = (relief_open and progress.get("church_aisle") == true
+            and _at_church_aisle() and _church_aisle_depth() > 0.0
+            and _church_aisle_depth() <= CHURCH_AISLE_DEPTH + 0.1)
+        _update_church_perspective(1.0)
         hud.layer = 2
         # Older saves only recorded the lift arrival entry.
         if progress.get(CHURCH_CRYSTAL_BROKEN) == true or entry == Layout.CHURCH_LIFT_ENTRY:
@@ -237,9 +262,6 @@ func _ready() -> void:
             _church_lift = ChurchLiftPlatform.new()
             _church_lift.name = "ChurchLiftCarriage"
             $Terrain.add_child(_church_lift)
-            _church_lift_hint = _badge($Signs, Color("#e1bd83"))
-            _church_lift_hint.text = "W  乘环形电梯"
-            _church_lift_hint.reset_size()
             _update_church_camera()
         else:
             _scenery.set_church_overview(0.0)
@@ -286,16 +308,14 @@ func _physics_process(delta: float) -> void:
             _scenery.collapse_anatomy_stage(true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
     if _treasury:
         _treasury.enabled = not transferring and not finished
     if _church_puzzle:
         _church_puzzle.enabled = not transferring and not finished
-    if _church_lift:
         _update_church_camera()
-        _church_lift_hint.visible = _can_board_church_lift()
-        if _church_lift_hint.visible:
-            _move_prompt(_church_lift_hint, Vector2(Layout.CHURCH_LIFT_FEET.x, Layout.FLOOR - 45.0))
+        _update_church_perspective(delta)
+        _update_church_floor_prompt()
     _update_passage_camera()
     if _treasury:
         _update_treasury_prompt()
@@ -307,7 +327,7 @@ func _process(_delta: float) -> void:
         _anatomy_hint.visible = (not _anatomy_floor.broken
             and absf(player.position.x - slab.x) < 164.0 and player.position.y < Layout.FLOOR)
         if _anatomy_hint.visible:
-            _move_prompt(_anatomy_hint, Vector2(slab.x, Layout.FLOOR - 27))
+            _move_prompt(_anatomy_hint, Vector2(slab.x, Layout.FLOOR - 72))
     var room := current_room()
     if room != _displayed_room:
         _displayed_room = room
@@ -316,7 +336,7 @@ func _process(_delta: float) -> void:
     var distance_squared := Layout.GATE_REACH * Layout.GATE_REACH
     var player_segment := _passage_segment(player.position.x)
     for route: Dictionary in data["routes"]:
-        if _treasury and _treasury.inverted:
+        if transferring or finished or (_workshop and _workshop.is_striking) or (_treasury and _treasury.inverted):
             break
         if route["hint"].is_empty():
             continue
@@ -334,7 +354,7 @@ func _process(_delta: float) -> void:
         _update_route_prompt()
     if route_label.visible:
         _move_prompt(route_label, Vector2(nearby_route["x"],
-            nearby_route["floor"] - nearby_route["prompt_height"] - 3.0))
+            nearby_route["floor"] - maxf(72.0, nearby_route["prompt_height"]) - 3.0))
         var direction: int = nearby_route.get("walk_direction", 0)
         if (_route_unlocked(nearby_route) and player.velocity.x * direction > 0 and player.is_on_floor()
                 and absf(player.position.x - nearby_route["x"]) <= Layout.WALK_GATE_REACH):
@@ -346,12 +366,20 @@ func _standing_on_floor(floor_y: float) -> bool:
     return player.is_on_floor() and absf(feet_y - floor_y) < 2.0
 
 
-func _depart_through_treasury_circle(at: Vector2) -> void:
-    if transferring or finished or player.health <= 0:
-        return
+## The scene takes over motion during travel. No buffered sword hit or dash
+## should resume on the other side of a doorway or at the top of a lift.
+func _begin_transfer(action: StringName, seconds: float) -> void:
     transferring = true
     player.set_physics_process(false)
     player.velocity = Vector2.ZERO
+    player.cancel_actions()
+    player.cue_action(action, seconds)
+
+
+func _depart_through_treasury_circle(at: Vector2) -> void:
+    if transferring or finished or player.health <= 0:
+        return
+    _begin_transfer(&"pickup", 0.64)
     _refresh_pause_abilities()
     hud.show_notice("获得教堂钥匙", "传送法阵正在开启。")
     var cover := _room_cover(0.0, "heaven", at)
@@ -391,15 +419,12 @@ func _update_hall_lift_prompt() -> void:
     _move_prompt(_hall_lift_hint, center + Vector2(0, 53))
 
 
-func _try_heaven_hall_lift() -> void:
+func _try_heaven_hall_lift(_bounds: Rect2) -> void:
     if transferring or finished or not _hall_lift.can_strike():
         return
     transferring = true
-    # Attack is emitted from the player physics tick. Let that tick finish first.
-    _depart_on_hall_lift.call_deferred()
-
-
-func _depart_on_hall_lift() -> void:
+    # Stop motion on this physics tick so a simultaneous dash cannot move
+    # the knight off the carriage between the hit and the transfer.
     _hall_lift.ride()
     var cover := _room_cover(0.0, "heaven", HeavenHallLift.FLOOR_HOME)
     var fade := create_tween()
@@ -424,9 +449,8 @@ func _depart_on_hall_lift() -> void:
 
 
 func _arrive_on_church_lift() -> void:
-    transferring = true
+    _begin_transfer(&"interact", 0.73)
     _church_lift_arriving = true
-    player.set_physics_process(false)
     var landing: Vector2 = player.position
     var rest := _church_lift.position.y
     var drop := 29.0
@@ -445,16 +469,13 @@ func _arrive_on_church_lift() -> void:
 
 func _can_board_church_lift() -> bool:
     return _church_lift != null and not transferring and not finished \
-        and not _church_puzzle.active and player.health > 0 \
+        and not _church_puzzle.active and not _walking_church_aisle and player.health > 0 \
         and _standing_on_floor(Layout.FLOOR) and absf(player.position.x - Layout.CHURCH_LIFT_FEET.x) <= 48.0
 
 
 func _board_church_lift() -> void:
-    transferring = true
+    _begin_transfer(&"interact", 0.62)
     _church_lift_boarding = true
-    player.set_physics_process(false)
-    player.velocity = Vector2.ZERO
-    player.slash.hide()
     var rest := Layout.CHURCH_LIFT_FEET.y
     var bottom := float(Layout.FLOOR)
     var lift := create_tween().set_trans(Tween.TRANS_SINE)
@@ -475,11 +496,73 @@ func _lift_church_player(sole_y: float) -> void:
 func _turn_church_relief() -> void:
     var turn := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
     turn.tween_method(_scenery.set_church_relief_turn, 0.0, 1.0, 0.84)
-    turn.tween_callback(hud.show_notice.bind("墙壁浮雕已转开", "浮雕背面露出了钥匙孔。"))
+    turn.tween_callback(func() -> void:
+        _church_relief_revealed = true
+        hud.show_notice("墙壁浮雕已转开", "走到中央过道，按住 W 靠近钥匙孔。")
+    )
+
+
+func _at_church_aisle() -> bool:
+    return absf(player.position.x - Layout.CHURCH_LIFT_FEET.x) <= CHURCH_AISLE_HALF_WIDTH
+
+
+func _church_aisle_depth() -> float:
+    return Layout.FLOOR - player.position.y - player.body_half_height()
+
+
+func _walk_church_aisle(direction: float, delta: float, grounded: bool, may_step: bool) -> bool:
+    if not may_step or transferring or finished or _church_puzzle.active:
+        _walking_church_aisle = false
+        return false
+    var forward := Input.get_axis("move_down", "move_up")
+    if not _walking_church_aisle and not (_church_relief_revealed and forward > 0.0
+            and grounded and _at_church_aisle() and absf(_church_aisle_depth()) < 2.0):
+        return false
+
+    var depth := clampf(_church_aisle_depth() + forward * CHURCH_AISLE_SPEED * delta, 0.0, CHURCH_AISLE_DEPTH)
+    var half_width := lerpf(CHURCH_AISLE_HALF_WIDTH, 10.0, depth / CHURCH_AISLE_DEPTH)
+    var center_x := Layout.CHURCH_LIFT_FEET.x
+    var at: Vector2 = player.position
+    var next_x := clampf(at.x + direction * CHURCH_AISLE_SPEED * delta, center_x - half_width, center_x + half_width)
+    var next_y: float = Layout.FLOOR - player.body_half_height() - depth
+    player.move_and_collide(Vector2(next_x, next_y) - at)
+    player.velocity = (player.position - at) / delta
+    if not is_zero_approx(direction):
+        player.facing = signf(direction)
+    _walking_church_aisle = depth > 0.0
+    return true
+
+
+func _update_church_perspective(delta: float) -> void:
+    var size := 1.0
+    if _walking_church_aisle:
+        size = lerpf(1.0, 0.68, clampf(_church_aisle_depth() / CHURCH_AISLE_DEPTH, 0.0, 1.0))
+    _church_pilgrim.perspective_scale = move_toward(_church_pilgrim.perspective_scale, size, 2.4 * delta)
+
+
+func _update_church_floor_prompt() -> void:
+    var board := _can_board_church_lift()
+    var enter: bool = (_church_relief_revealed and not transferring and not finished and not _church_puzzle.active
+        and player.health > 0 and _standing_on_floor(Layout.FLOOR) and _at_church_aisle())
+    var message := ""
+    var at := Vector2(Layout.CHURCH_LIFT_FEET.x, Layout.FLOOR - 72.0)
+    if _walking_church_aisle:
+        message = "W  前进 · S  后退" if _church_aisle_depth() < CHURCH_AISLE_DEPTH - 0.5 else "S  退回过道入口"
+        at.y = Layout.FLOOR + 29.0
+    elif enter:
+        message = "W  走向钥匙孔 · E  乘环形电梯" if board else "W  走向钥匙孔"
+    elif board and not _church_relief_revealed:
+        message = "W  乘环形电梯"
+    _church_floor_hint.visible = not message.is_empty()
+    if _church_floor_hint.visible:
+        if _church_floor_hint.text != message:
+            _church_floor_hint.text = message
+            _church_floor_hint.reset_size()
+        _move_prompt(_church_floor_hint, at)
 
 
 func _update_church_camera() -> void:
-    if _treasury_view:
+    if _treasury_view or (not _church_lift and not _church_relief_revealed):
         return
     var camera: Camera2D = player.camera
     var church_center := Layout.CHURCH_LIFT_FEET.x
@@ -537,7 +620,7 @@ func _update_anatomy_camera() -> void:
 func _update_route_prompt() -> void:
     route_label.text = nearby_route.get("hint", "")
     if not _route_unlocked(nearby_route):
-        route_label.text = "J  敲碎大窗玻璃" if _workshop.has_hammer else "回钟表台旁拾取修理锤"
+        route_label.text = "面向蓝窗，按 J 敲碎玻璃" if _workshop.has_hammer else "回钟表台旁拾取修理锤"
     if nearby_route.get("theatre_curtain", false) and progress.get("theatre_curtain_open") == true:
         route_label.text = "W  合上戏幕"
     route_label.reset_size()
@@ -711,10 +794,11 @@ func _update_treasury_prompt() -> void:
     _treasury_switch_hint.show()
     _treasury_switch_hint.reset_size()
     _treasury_switch_hint.scale = Vector2.ONE / player.camera.zoom
-    _move_prompt(_treasury_switch_hint, _treasury.to_global(TreasuryPuzzle.SWITCH - Vector2(0, 33)))
+    _move_prompt(_treasury_switch_hint, _treasury.to_global(TreasuryPuzzle.SWITCH - Vector2(0, 62)))
 
 
 func _treasury_crown_collected() -> void:
+    player.cue_action(&"pickup", 0.52)
     hud.show_notice("获得宝石皇冠", "")
     _refresh_pause_abilities()
 
@@ -752,7 +836,8 @@ func _unhandled_input(event: InputEvent) -> void:
         if _church_puzzle.handle_input(event):
             get_viewport().set_input_as_handled()
             return
-        if event.is_action_pressed("move_up") and _can_board_church_lift():
+        var lift_action := "interact" if _church_relief_revealed else "move_up"
+        if event.is_action_pressed(lift_action) and _can_board_church_lift():
             get_viewport().set_input_as_handled()
             _board_church_lift()
             return
@@ -768,19 +853,25 @@ func _travel(route: Dictionary) -> void:
         return
     if _church_puzzle and _church_puzzle.active:
         return
+    var reach_direction := signf(route["x"] - player.position.x)
+    if reach_direction != 0.0:
+        player.facing = reach_direction
     if route.get("theatre_curtain", false):
         if _standing_on_floor(Layout.FLOOR):
+            player.cancel_actions()
+            player.cue_action(&"interact", 0.4)
             var curtain_open: bool = progress.get("theatre_curtain_open") != true
             progress["theatre_curtain_open"] = curtain_open
             _scenery.set_theatre_curtain_open(curtain_open)
             _update_route_prompt()
         return
     if route["target"].is_empty():
+        _begin_transfer(&"interact", 0.4)
+        await get_tree().create_timer(0.4, false).timeout
         $PauseMenu.ending_heading = data["ending"]
         $PauseMenu.ending_message = data["ending_message"]
         _complete(player)
         return
-    transferring = true
     var passage_door := route.has("arrival")
     var state: Dictionary
     if not passage_door:
@@ -795,7 +886,7 @@ func _travel(route: Dictionary) -> void:
     if through_window:
         threshold = Layout.WORKSHOP_WINDOW - Vector2(0, 22)
     var cover := _room_cover(0.0, route["target"], threshold)
-    player.set_physics_process(false)
+    _begin_transfer(&"vault" if through_window else &"interact", 0.56 if through_window else 0.32)
     var fade := create_tween()
     if through_window:
         var sill := Layout.WORKSHOP_WINDOW - Vector2(0, player.body_half_height())
@@ -812,6 +903,8 @@ func _travel(route: Dictionary) -> void:
         player.global_position = arrival - Vector2(0.0, player.body_half_height())
         player.velocity = Vector2.ZERO
         player.facing = signf(arrival.x - route["x"])
+        player.visual.scale.x = player.facing
+        player.reset_physics_interpolation()
         if _anatomy_floor:
             _update_anatomy_camera()
             player.camera.reset_smoothing()
@@ -878,13 +971,19 @@ func _snapshot() -> Dictionary:
         state["heaven_hall_tier"] = _hall_stairs.tier
     else:
         state.erase("heaven_hall_tier")
-    if _hall_lift and _hall_lift.riding:
+    if _workshop and (_workshop.is_striking or transferring):
+        state["position"][1] = Layout.FLOOR - player.body_half_height()
+    elif _hall_lift and _hall_lift.riding:
         state["position"] = [player.position.x, HeavenHallLift.FLOOR_HOME.y - player.body_half_height()]
     elif _church_lift_arriving:
         state["position"] = [player.position.x, Layout.CHURCH_LIFT_FEET.y - player.body_half_height()]
     elif _church_puzzle and (_church_puzzle.active or _church_lift_boarding):
         var safe := _church_puzzle.safe_save_position()
         state["position"] = [safe.x, safe.y]
+    if _walking_church_aisle:
+        state["church_aisle"] = true
+    else:
+        state.erase("church_aisle")
     return state
 
 
@@ -939,12 +1038,7 @@ func _style_enemy(enemy: Node2D) -> void:
     sprite.actor = enemy as CharacterBody2D
     sprite.texture = SENTINEL_SHEET
     sprite.hframes = 4
-    # 像素画放大必须用最近邻，否则边缘会糊。
-    sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-    # 脚底锚点：sentinel 每帧 38×32，不透明像素到第 29 行（贴图中线以上 14 像素）。
-    # 让这一行正好落在碰撞体底边（body 半高 12.5），倍率再大脚也不会浮空或陷地——
-    # BasicEnemy._apply_scale 会把 position 一起乘以倍率，公式对得上。
-    sprite.position.y = -1.5
+    sprite.position.y = -2
     visual.add_child(sprite)
 
 
