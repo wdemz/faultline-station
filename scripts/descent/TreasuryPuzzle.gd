@@ -178,12 +178,12 @@ func canon_hint() -> String:
     return ""
 
 
-func canon_hint_point() -> Vector2:
-    return to_global(_canon.status_point())
-
-
 func handle_canon_choice(event: InputEvent) -> bool:
-    if not enabled or inverted or not _canon.has_choices() or not _at_canon_choices():
+    if not enabled or inverted or not _canon.visible or event.is_echo():
+        return false
+    if event.is_action_pressed("interact") and _canon.talk():
+        return true
+    if not _canon.has_choices() or not _at_canon_choices():
         return false
     if event.is_action_pressed("interact"):
         _player.cue_action(&"interact", 0.34)
@@ -263,7 +263,7 @@ func _physics_process(delta: float) -> void:
 
 func _stage_focus() -> float:
     if not _canon.visible or _canon.phase not in [Canon.Phase.INTRO, Canon.Phase.VARIATION,
-            Canon.Phase.INVITE, Canon.Phase.DUET, Canon.Phase.BOW]:
+            Canon.Phase.YIELDED, Canon.Phase.DIALOGUE, Canon.Phase.INVITE, Canon.Phase.DUET, Canon.Phase.BOW]:
         return 0.0
     var distance := absf(to_local(_player.global_position).x - CROWN_PEDESTAL.x)
     return 1.0 - smoothstep(190.0, 420.0, distance)

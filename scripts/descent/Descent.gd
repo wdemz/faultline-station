@@ -14,6 +14,7 @@ const HeavenHallLift = preload("res://scripts/descent/HeavenHallLift.gd")
 const ChurchLiftPlatform = preload("res://scripts/descent/ChurchLiftPlatform.gd")
 const ChurchRopePuzzle = preload("res://scripts/descent/ChurchRopePuzzle.gd")
 const TreasuryPuzzle = preload("res://scripts/descent/TreasuryPuzzle.gd")
+const TreasuryCanonHUD = preload("res://scripts/descent/TreasuryCanonHUD.gd")
 const DOOR_FADE = preload("res://scripts/descent/DescentDoorFade.gdshader")
 const PILGRIM_SHEET = preload("res://assets/descent/modules/pilgrim.png")
 const SENTINEL_SHEET = preload("res://assets/descent/modules/sentinel.png")
@@ -64,7 +65,6 @@ var _church_lift_arriving := false
 var _church_lift_boarding := false
 var _treasury: TreasuryPuzzle
 var _treasury_switch_hint: Label
-var _treasury_canon_hint: Label
 var _treasury_view := false
 var _treasury_window: Window
 var _previous_auto_accept_quit := true
@@ -236,7 +236,10 @@ func _ready() -> void:
         get_tree().auto_accept_quit = false
         get_tree().root.close_requested.connect(_quit_treasury)
         _treasury_switch_hint = _badge($Signs, Color("#b0ebea"))
-        _treasury_canon_hint = _badge($Signs, Color("#ffd485"))
+        var score_hud := TreasuryCanonHUD.new()
+        score_hud.name = "DancerHUD"
+        hud.get_node("Layout").add_child(score_hud)
+        score_hud.configure(_treasury)
         _church_puzzle = ChurchRopePuzzle.new()
         _church_puzzle.name = "ChurchRopePuzzle"
         add_child(_church_puzzle)
@@ -781,12 +784,6 @@ func _move_prompt(label: Label, bottom_center: Vector2) -> void:
 
 
 func _update_treasury_prompt() -> void:
-    _treasury_canon_hint.text = _treasury.canon_hint()
-    _treasury_canon_hint.visible = not _treasury_canon_hint.text.is_empty()
-    if _treasury_canon_hint.visible:
-        _treasury_canon_hint.reset_size()
-        _treasury_canon_hint.scale = Vector2.ONE / player.camera.zoom
-        _move_prompt(_treasury_canon_hint, _treasury.canon_hint_point())
     if not _treasury.gravity_switch_available():
         _treasury_switch_hint.hide()
         return
