@@ -14,6 +14,13 @@ WALK_Y = 288
 STRIP_TOP = 224
 BOTTOM = 360
 
+# Wider light pools keep the room's color without mirroring window frames or lamps.
+DRY_FLOORS = {
+    "01": (24, 0.39), "02": (27, 0.38), "07": (27, 0.34),
+    "08": (23, 0.43), "09": (22, 0.42), "11": (24, 0.44),
+    "12": (24, 0.42), "B2": (25, 0.42), "E1": (28, 0.38), "E2": (23, 0.43),
+}
+
 # Material, base color, vanishing point, rear edge of the new surface.
 ROOMS = {
     "01": ("marble", "#658691", 0.50, 252),
@@ -22,16 +29,16 @@ ROOMS = {
     "04": ("tile", "#909697", 0.47, ((0, 253), (0.20, 252), (0.46, 240), (0.75, 238), (1, 244))),
     "05": ("cobbles", "#304c51", 0.49, 244),
     "06": ("wood", "#523321", 0.52, 276),
-    "07": ("wood", "#60402c", 0.60, 283),
-    "08": ("tile", "#2b534c", 0.43, 278),
+    "07": ("wood", "#604333", 0.60, 274),
+    "08": ("tile", "#355550", 0.43, 273),
     "09": ("slate", "#54443e", 0.51, 247),
     "10": ("sand", "#986343", 0.50, 283),
     "11": ("slate", "#553646", 0.52, 245),
     "12": ("tile", "#644952", 0.50, ((0, 326), (0.12, 320), (0.23, 310), (0.34, 265),
                                        (0.66, 265), (0.77, 310), (0.88, 320), (1, 326))),
     "B1": ("bridge", "#c9bf9b", 0.50, 284),
-    "B2": ("obsidian", "#2e232b", 0.50, 251),
-    "E1": ("marble", "#559082", 0.50, 249),
+    "B2": ("slate", "#383039", 0.50, 251),
+    "E1": ("slate", "#4f7770", 0.50, 249),
     "E2": ("wood", "#4e3029", 0.49, 252),
     "01_02": ("marble", "#637682", 0.50, 258),
     "02_03": ("marble", "#66717b", 0.50, 258),
@@ -264,13 +271,11 @@ def surface(key, config, seed):
         shade = pattern.getpixel((x, y)) + rng.choice((-14, -7, 5, 12))
         pen.line((x, y, x + rng.randrange(1, 5 if material == "sand" else 3), y), fill=shade)
 
-    # Keep broad colored light and reflections from the painting. The new material
-    # supplies the tile joints, grain and chips at the scale of the character.
     source_rgb = original.convert("RGB")
-    light_radius = 28 if key == "04" else 10
+    default_weight = 0.37 if material == "bridge" else 0.66
+    light_radius, weight = DRY_FLOORS.get(key, (28 if key == "04" else 10, default_weight))
     bounced_light = np.asarray(source_rgb.filter(ImageFilter.GaussianBlur(light_radius)), dtype=float)
     rgb = np.array(ImageColor.getrgb(base), dtype=float)
-    weight = 0.66 if material != "bridge" else 0.37
     pigment = rgb * (1 - weight) + bounced_light * weight
     weather = np.sin(xx * 0.045 + np.sin(yy * 0.071)) * np.sin(yy * 0.12 - xx * 0.028)
     vignette = -ramp((yy - WALK_Y - 18) / 62) * (19 if material != "bridge" else 3)
@@ -307,6 +312,79 @@ def surface(key, config, seed):
             output = Image.fromarray(np.uint8(np.rint(composite))).convert("RGBA")
             output.putalpha(original.getchannel("A"))
     output.save(OUTPUT / f"{key}.png", optimize=True)
+
+
+def mute_stone_reflection(source, glow_radius, knee, strength):
+    """Keep recessed mortar dark while spreading and dimming the reflected light."""
+    rgb = np.asarray(source.convert("RGB"), dtype=float)
+    luma = np.array((0.21, 0.72, 0.07))
+    light = rgb @ luma
+    nearby = np.asarray(source.convert("RGB").filter(ImageFilter.GaussianBlur(3)), dtype=float)
+    wide_light = np.asarray(source.convert("RGB").filter(
+        ImageFilter.GaussianBlur(glow_radius)), dtype=float)
+    mortar = ramp((nearby @ luma - light) / 16)
+    bloom = ramp((light - knee + 10) / 40)
+    diffuse = strength * bloom * (1 - mortar)
+    stone = rgb * (1 - diffuse[:, :, None]) + wide_light * diffuse[:, :, None]
+    exposure = stone @ luma
+    compression = 1 - strength * np.maximum(exposure - knee, 0) / np.maximum(exposure, 1)
+    return stone * compression[:, :, None]
+
+
+def save_painted_strip(name, paint):
+    Image.fromarray(np.uint8(np.rint(np.clip(paint, 0, 255)))).save(
+        OUTPUT / name, optimize=True)
+
+
+def cloister_floor():
+    """Carry the church's existing pavement through the last bay of the cloister."""
+    strip_top = 248
+    with Image.open(ASSETS / "passages/01_02_cloister.png") as cloister:
+        pixels = cloister.crop((0, strip_top, cloister.width, BOTTOM))
+    source = np.asarray(pixels.convert("RGB"), dtype=float)
+    paint = mute_stone_reflection(pixels, glow_radius=17, knee=73, strength=0.67)
+    depth = np.arange(strip_top, BOTTOM)
+    stone = ramp((depth - 256) / 21)[:, None, None]
+    grain = np.random.default_rng(436).integers(-4, 5, size=source.shape[:2])
+    # Mark transverse joints along the painting's existing courses.
+    joints = Image.new("L", pixels.size, 128)
+    draw = ImageDraw.Draw(joints)
+    courses = (271, 287, 312, 342, BOTTOM)
+    for row, (back, front) in enumerate(zip(courses, courses[1:])):
+        width = 68 + row * 14
+        for column in range(-4, 4):
+            across = column + (0.5 if row % 2 else 0)
+            x = round(pixels.width / 2 + across * width)
+            toe = round(x + across * 8)
+            seam = [(x, back - strip_top), (toe, front - strip_top - 1)]
+            draw.line(seam, fill=115)
+            draw.line([(px + 1, py) for px, py in seam], fill=134)
+    grain += np.asarray(joints, dtype=int) - 128
+    paint = source * (1 - stone) + (paint + grain[:, :, None]) * stone
+
+    # These are the church's own offscreen columns before its nominal x=0.
+    overlap = 120
+    church_x = 192
+    with Image.open(OUTPUT / "02.png") as church_floor:
+        extension = np.asarray(church_floor.convert("RGB").crop(
+            (church_x - overlap, strip_top - STRIP_TOP, church_x, BOTTOM - STRIP_TOP)),
+            dtype=float)
+    feather = ramp(np.arange(overlap) / (overlap - 1))[None, :] * ramp(
+        (depth - 296) / 22)[:, None]
+    paint[:, -overlap:] = (paint[:, -overlap:] * (1 - feather[:, :, None])
+                           + extension * feather[:, :, None])
+    save_painted_strip("01_02_cloister.png", paint)
+
+
+def moon_gallery_floor():
+    """Retain the original blue flagstones and subdue the reflected windows."""
+    with Image.open(ASSETS / "parallax/04/moon_gallery.png") as gallery:
+        horizon = round(gallery.height * 0.77)
+        pixels = gallery.crop((0, horizon, gallery.width, gallery.height))
+    source = np.asarray(pixels.convert("RGB"), dtype=float)
+    paint = mute_stone_reflection(pixels, glow_radius=29, knee=31, strength=0.72)
+    stone = ramp(np.arange(pixels.height) / 21)[:, None, None]
+    save_painted_strip("04_moon_gallery.png", source * (1 - stone) + paint * stone)
 
 
 def infirmary_floor_extension():
@@ -472,6 +550,8 @@ if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
     for index, (key, profile) in enumerate(ROOMS.items()):
         surface(key, profile, 1721 + index)
+    cloister_floor()
+    moon_gallery_floor()
     infirmary_floor_extension()
     deck_tiles("S3", 160, 6, 48, "#685952", 702)
     deck_tiles("S4", 480, 14, 32, "#778792", 803)

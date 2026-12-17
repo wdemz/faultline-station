@@ -32,6 +32,9 @@
     "interact": "E",
     "jump": "Space",
     "attack": "J",
+    "chain": "U",
+    "charge": "I",
+    "guard": "L",
     "dash": "K",
     "pause": "Escape"
   }

@@ -87,8 +87,10 @@ func _run() -> void:
     await _check_wall()
     await _check_landing()
     await _check_inversion_and_respawn()
+    await _check_stride()
+    await _check_reactions()
     if not failed:
-        print("PASS  knight contact, interruption, double jump, dash, wall, inverted gravity, respawn")
+        print("PASS  knight contact, interruption, double jump, dash, wall, inverted gravity, respawn, stride")
     quit(1 if failed else 0)
 
 
@@ -101,7 +103,7 @@ func _check_attack(target: Target) -> void:
     await physics_frame
     _check(contacts.size() == 1 and contacts[0].is_equal_approx(player.attack_bounds()),
         "contact did not use the current tick's position")
-    _check(knight.animation == &"attack" and knight.frame_coords.x == 6 and not player.slash.visible,
+    _check(knight.animation == &"attack" and knight.frame_coords == Vector2i(0, 15) and not player.slash.visible,
         "contact and blade were out of sync")
     Input.action_release(&"move_left")
     await _frames(12)
@@ -154,6 +156,17 @@ func _check_air_actions() -> void:
 
 
 func _check_wall() -> void:
+    player.respawn(Vector2(295, -68))
+    await _frames(2)
+    Input.action_press(&"move_right")
+    Input.action_press(&"move_up")
+    await _frames(2)
+    _check(player.motion_action == &"" and knight.animation == &"wall" and knight.frame_coords.x < 3,
+        "anticipated wall without attaching outside the probe")
+    await _frames(4)
+    _check(player.motion_action == &"wall" and knight.frame_coords.x >= 3, "wall hand contact")
+    Input.action_release(&"move_right")
+    Input.action_release(&"move_up")
     player.respawn(Vector2(309, -16))
     await _frames(3)
     Input.action_press(&"move_right")
@@ -165,7 +178,11 @@ func _check_wall() -> void:
     Input.action_press(&"move_down")
     await _frames(2)
     _check(player.motion_action == &"wall" and player.velocity.y > 0, "wall descent missing")
-    await _frames(12)
+    var cushion := false
+    for i in 12:
+        await physics_frame
+        cushion = cushion or knight.animation == &"land"
+    _check(cushion, "missing landing on wall descent with horizontal input held")
     _check(player.is_grounded() and player.motion_action == &"", "climbing into the floor")
     Input.action_release(&"move_down")
     Input.action_release(&"move_right")
@@ -209,3 +226,64 @@ func _check_inversion_and_respawn() -> void:
     _check(player.state == State.IDLE and player.visual.modulate == Color.WHITE
         and player.visual.scale.y < 0 and not player.slash.visible and player.health == 5,
         "respawn retained stale combat or visual state")
+
+
+func _check_stride() -> void:
+    player.set_gravity_inverted(false)
+    player.respawn(Vector2(-480, -16))
+    await _frames(6)
+    Input.action_press(&"move_right")
+    await _frames(2)
+    var start_row: int = knight.ROWS.find(&"start_run")
+    _check(knight.frame_coords.y == start_row, "standing start must use the entry poses")
+    Input.action_release(&"move_right")
+    await _frames(2)
+    _check(knight.animation == &"brake" and knight.frame_coords.y == start_row,
+        "a short tap must settle without jumping into a full stride")
+    await _frames(6)
+    _check(knight.animation == &"idle", "short stop failed to settle")
+    Input.action_press(&"move_right")
+    await _frames(9)
+    var x: float = player.position.x
+    var start_pose: int = knight.frame_coords.x
+    for i in range(1, knight.FRAMES + 1):
+        await physics_frame
+        var expected := Vector2i((start_pose + i) % knight.FRAMES, knight.ROWS.find(&"run"))
+        _check(knight.frame_coords == expected, "skipped or repeated run pose %s" % expected)
+    _check(absf(player.position.x - x - knight.RUN_STRIDE) < 0.05, "run stride and distance disagree")
+    Input.action_release(&"move_right")
+    await _frames(2)
+    _check(knight.animation == &"brake" and knight.frame_coords.y == knight.ROWS.find(&"brake"),
+        "missing planted stop after a full stride")
+    await _frames(6)
+    _check(knight.animation == &"idle", "planted stop failed to settle")
+
+
+func _check_reactions() -> void:
+    for facing in [-1.0, 1.0]:
+        for side in [-1.0, 1.0]:
+            player.facing = facing
+            player.set_gravity_inverted(facing < 0.0)
+            player.respawn(Vector2(-360, -184 if facing < 0.0 else -16))
+            await _frames(4)
+            player.immunity_left = 0.0
+            player.take_damage(1, player.position.x + 20.0 * side)
+            await _frames(2)
+            _check(knight.animation == &"hurt" and knight.frame_coords.x < 6, "immediate recoil")
+            _check(signf(knight.global_transform.x.x) == side and player.facing == facing
+                and signf(player.velocity.x) == -side, "front/back recoil changed facing or opposed impulse")
+            await _frames(10)
+            _check(knight.frame_coords.x >= 13 and knight.animation == &"hurt", "missing balance recovery")
+            await _frames(5)
+            _check(knight.scale.x > 0 and knight.animation != &"hurt", "stale hurt mirror")
+    player.set_gravity_inverted(false)
+    player.respawn(Vector2(-360, -16))
+    await _frames(4)
+    player.cue_action(&"hurt", 0.14, player.position.x - 8.0)
+    await _frames(2)
+    _check(knight.animation == &"hurt" and knight.frame_coords.x < 6 and player.hurt_left == 0,
+        "short reminder needs impact without stun")
+    await _frames(6)
+    _check(knight.animation == &"hurt" and knight.frame_coords.x > 14, "short reminder recovery")
+    await _frames(3)
+    _check(knight.animation == &"idle", "reminder did not clear")

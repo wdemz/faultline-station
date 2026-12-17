@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 #include "res://scripts/descent/TheatreRain.gdshaderinc"
+#include "res://scripts/descent/Masonry.gdshaderinc"
 
 uniform vec3 shadow_tint : source_color = vec3(0.14, 0.18, 0.23);
 uniform vec3 light_tint : source_color = vec3(0.97, 0.85, 0.65);
@@ -27,6 +28,13 @@ float grain(vec2 point) {
 
 void fragment() {
 	vec3 paint = COLOR.rgb;
+    if (recess != 0) {
+        vec2 source = floor(UV / TEXTURE_PIXEL_SIZE);
+        if (recess == 1 && TEXTURE_PIXEL_SIZE.y > 0.003) {
+            source.y += 212.0;
+        }
+        paint = fit_masonry(source, paint);
+    }
 	if (animated_rain) {
 		vec2 rain_pixel = floor(world - vec2(rain_origin_x, 0.0));
 		vec2 mask = rain_coverage(UV, rain_pixel.y);
@@ -38,7 +46,9 @@ void fragment() {
 			vec3 right = min(texture(TEXTURE, UV + 2.0 * dx).rgb, texture(TEXTURE, UV + 3.0 * dx).rgb) * tint.rgb;
 			float highlight = smoothstep(0.012, 0.050, paint.g - max(left.g, right.g));
 			float cyan = smoothstep(0.045, 0.13, paint.g - paint.r);
-			paint = mix(paint, min(paint, (left + right) * 0.5), highlight * cyan * coverage);
+			if (recess == 0) {
+                paint = mix(paint, min(paint, (left + right) * 0.5), highlight * cyan * coverage);
+            }
 			paint += rain_streak_color(rain_pixel, mask) * tint.rgb;
 		}
 	}
@@ -47,12 +57,9 @@ void fragment() {
 		float worn = smoothstep(-35.0, -9.0, depth) *
 			(1.0 - smoothstep(floor_front_depth - 12.0, floor_front_depth, depth));
 		if (worn > 0.0) {
-			// Soften sharp repeating joins and vary the light in broad, uneven patches.
-			vec3 nearby = texture(TEXTURE, UV + vec2(2.0, 1.0) * TEXTURE_PIXEL_SIZE).rgb;
-			nearby += texture(TEXTURE, UV - vec2(2.0, 1.0) * TEXTURE_PIXEL_SIZE).rgb;
+			// Keep the mortar lines intact under the uneven floor lighting.
 			float wear = sin(world.x * 0.028 + sin(world.y * 0.11)) *
 				sin(world.x * 0.013 - world.y * 0.083);
-			paint = mix(paint, nearby * tint.rgb * 0.5, worn * 0.22);
 			paint *= 1.0 + wear * worn * 0.095;
 		}
 	}

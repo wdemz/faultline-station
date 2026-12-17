@@ -1,5 +1,7 @@
 """Compose the walk-through backgrounds connecting the chapter rooms."""
 
+from random import Random
+
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from build_descent_art import ASSETS, FLOOR, METAL, MID, WARM, Art
@@ -97,6 +99,114 @@ def room_view(key):
     filename = ASSETS / "details" / details[key] if key in details else ASSETS / "parallax" / key / "far.png"
     with Image.open(filename) as back:
         return back.crop((192, 80, 832, 440)).convert("RGBA")
+
+
+def repaint_rain_alley(street):
+    """Lay out the alley paving in the same courses as the porch at the join."""
+    back_edge = ((0, 288), (67, 277), (113, 255), (190, 245),
+                 (280, 240), (380, 240), (487, 248), (540, 263),
+                 (582, 269), (640, 269))
+    courses = (242, 248, 255, 266, 280, 296, 316, 341, 372)
+    rng = Random(532)
+    flecks = Image.new("L", (240, 64))
+    flecks.putdata([rng.randrange(256) for _ in range(flecks.width * flecks.height)])
+    flecks = flecks.resize((640, 120), Image.Resampling.NEAREST)
+    mottling = Image.new("L", (112, 23))
+    mottling.putdata([rng.randrange(256) for _ in range(mottling.width * mottling.height)])
+    mottling = mottling.resize((640, 120), Image.Resampling.BICUBIC)
+    for x in range(640):
+        left, right = next((a, b) for a, b in zip(back_edge, back_edge[1:])
+                           if a[0] <= x < b[0])
+        ground = round(left[1] + (right[1] - left[1]) * (x - left[0]) / (right[0] - left[0]))
+        for y in range(ground, 360):
+            if 615 <= x and 269 <= y <= 278:
+                continue  # Keep the drain at the foot of the downpipe.
+            r, g, b, alpha = street.getpixel((x + 192, y + 80))
+            # Retain the existing mortar at the porch edge and remove warm reflected light.
+            warm = max(0, r - b)
+            original = (r - 0.73 * warm, g - 0.30 * warm, b)
+            row = sum(y >= start for start in courses[1:])
+            course = courses[row]
+            pitch = 22 + (y - 240) * 0.40
+            across = (x - 754) / pitch + (0.16 if row % 2 else 0.0)
+            tile = int(across // 1)
+            seam = (across - tile) * pitch
+            grain_y = y - 240
+            speckle = (flecks.getpixel((x, grain_y)) - 128) / 44
+            mineral = (mottling.getpixel((x, grain_y)) - 128) / 15
+            shade = (tile * 29 + row * 13) % 13 - 6
+            depth = smoothstep((y - 240) / 104)
+            light = 3 + 8 * (1 - depth) + 8 * smoothstep(1 - abs(x - 310) / 330)
+            value = light + shade + speckle + mineral
+            if y - course < (2 if row >= 5 else 1) or seam < 1.6:
+                value -= 15
+            elif y - course == (2 if row >= 5 else 1) or seam < 2.7:
+                value += 7
+            paving = (26 + value, 41 + value, 44 + value)
+            blend = smoothstep((y - ground) / 12) * (1 - smoothstep((x - 548) / 89))
+            pixel = mix_color(original, paving, blend)
+            street.putpixel((x + 192, y + 80), tuple(max(0, round(c)) for c in pixel) + (alpha,))
+
+
+def theatre_approach():
+    """Repair the rain gutter and paving in world pixels, then cut at the room edge."""
+    street = Image.open(ASSETS / "parallax/05/far.png").convert("RGBA")
+    porch = Image.open(OUTPUT / "05_06_theatre_exterior.png").convert("RGBA")
+    # The original porch has a translucent 120 px bleed. Use its unpremultiplied
+    # stone colours here so the street wall can end on a single timber return.
+    porch.putalpha(255)
+    joined = Image.new("RGBA", (1272, 360))
+    joined.paste(street, (-192, -80))
+    joined.paste(porch.crop((88, 0, 720, 360)), (640, 0))
+    pen = ImageDraw.Draw(joined)
+    # Carry the downpipe around the corner, with straps fixed to the jamb.
+    for x, color in enumerate(("#070f12", "#14292a", "#285054", "#37717a",
+                               "#193439", "#11282b", "#0b191c", "#060e11")):
+        pen.line((632+x, 0, 632+x, 266), color)
+    for y in (39, 116, 201, 252):
+        pen.rectangle((629, y, 642, y+5), "#0a1013")
+        pen.rectangle((630, y+1, 641, y+3), "#59452d")
+        pen.line((631, y+1, 635, y+1), "#be8942")
+        pen.point((640, y+2), "#b88349")
+
+    # Use the same courses under the stalls and the arch. Break the boundary
+    # along the puddles and carry the reflections of both windows across it.
+    for y in range(266, 360):
+        ripple = (y * 17 % 11) - 5
+        for x in range(394, 760):
+            wet = street.getpixel((min(x, 639) + 192, y + 80))
+            # Continue the receding joints to the left without reversing their slope.
+            u = x - 552
+            if u < 0:
+                u += 158 + (y - 266) // 3
+            tile = porch.getpixel((u, y))
+            join = smoothstep((x - 394 + ripple) / 164) * smoothstep((y - 266) / 18)
+            if x >= 640:
+                join = 1
+            gleam = max(0, wet[0] - wet[2]) * smoothstep((x - 449) / 92) * (1 - smoothstep((x - 590) / 50))
+            # Reflections break in the recessed mortar.
+            gleam *= smoothstep((tile[1] - 14) / 30) * 0.86
+            cold = 1 - smoothstep((x - 485) / 243)
+            stone = (tile[0] * (1 - 0.28*cold) + gleam,
+                     tile[1] + 6*cold + gleam*0.54, tile[2] + 14*cold + gleam*0.09)
+            rgb = mix_color(wet, stone, join)
+            pen.point((x, y), tuple(min(255, round(c)) for c in rgb))
+    for x, y, size in [(474, 313, 7), (514, 292, 4), (582, 326, 10), (606, 300, 5)]:
+        pen.arc((x-size, y-2, x+size, y+2), 14, 150, "#bd8847")
+        pen.line((x-2, y, x+2, y), "#edb352")
+    # Inset cast iron drain at the pipe foot, foreshortened towards the wall.
+    pen.polygon([(619, 269), (653, 269), (657, 278), (615, 278)], "#080f10")
+    pen.line([(615, 278), (657, 278), (653, 269)], "#52605a")
+    for i in range(-4, 5):
+        x = 636 + i*4
+        pen.line((x, 270, x+i//2, 276), "#263333", 2)
+        pen.point((x, 270), "#ae803e")
+    pen.line((623, 273, 646, 273), "#364845")
+    street.paste(joined.crop((0, 0, 640, 360)), (192, 80))
+    porch.paste(joined.crop((552, 0, 1272, 360)))
+    repaint_rain_alley(street)
+    street.save(OUTPUT / "05_street_repaint.png", optimize=True)
+    porch.save(OUTPUT / "05_06_porch_repaint.png", optimize=True)
 
 
 def finish(art, filename, views, grades):
@@ -343,3 +453,4 @@ if __name__ == "__main__":
     )):
         passage(*spec, seed=index + 31)
     loop_gallery()
+    theatre_approach()

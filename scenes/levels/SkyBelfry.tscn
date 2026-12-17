@@ -1,11 +1,11 @@
-[gd_scene load_steps=35 format=3]
+[gd_scene load_steps=39 format=3]
 
 [ext_resource type="Script" path="res://scripts/levels/SkyBelfry.gd" id="level"]
 [ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="player"]
 [ext_resource type="Script" path="res://scripts/levels/BelfryClimbPlayer.gd" id="climber"]
 [ext_resource type="Script" path="res://scripts/levels/BelfryVine.gd" id="vine"]
 [ext_resource type="Script" path="res://scripts/levels/BelfryRope.gd" id="rope"]
-[ext_resource type="Texture2D" path="res://assets/sky_belfry/sky_dusk.png" id="sky"]
+[ext_resource type="Texture2D" path="res://assets/descent/vistas/dusk.png" id="sky"]
 [ext_resource type="Texture2D" path="res://assets/sky_belfry/weathered_masonry_atlas.png" id="masonry"]
 [ext_resource type="Texture2D" path="res://assets/sky_belfry/belfry_bell_atlas.png" id="belfry"]
 [ext_resource type="AudioStream" path="res://assets/sky_belfry/tower_bell.wav" id="chime"]
@@ -15,6 +15,11 @@
 [ext_resource type="Script" path="res://scripts/levels/Terrain.gd" id="terrain"]
 [ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/PauseMenu.tscn" id="pause"]
+
+[ext_resource type="Shader" path="res://scripts/levels/PaintedDetail.gdshader" id="detail"]
+
+[sub_resource type="ShaderMaterial" id="StoneDetail"]
+shader = ExtResource("detail")
 
 [sub_resource type="AtlasTexture" id="RailRegion"]
 atlas = ExtResource("masonry")
@@ -96,6 +101,14 @@ fill_to = Vector2(1, 0.5)
 [sub_resource type="CanvasItemMaterial" id="LanternLight"]
 blend_mode = 1
 
+[sub_resource type="RectangleShape2D" id="HerbShelf"]
+size = Vector2(76, 8)
+
+[sub_resource type="AtlasTexture" id="ShelfStone"]
+atlas = ExtResource("masonry")
+region = Rect2(1, 74, 247, 43)
+filter_clip = true
+
 [sub_resource type="RectangleShape2D" id="Base"]
 size = Vector2(980, 12)
 
@@ -130,7 +143,7 @@ layer = -1
 
 [node name="Sky" type="Sprite2D" parent="Backdrop"]
 texture = ExtResource("sky")
-texture_filter = 1
+texture_filter = 2
 position = Vector2(320, 180)
 
 [node name="Architecture" type="Node2D" parent="."]
@@ -368,6 +381,7 @@ shape = SubResource("Base")
 one_way_collision = true
 
 [node name="BridgeDeck" type="Sprite2D" parent="Platforms/Base"]
+material = SubResource("StoneDetail")
 texture = SubResource("BridgeDeckRegion")
 centered = false
 
@@ -382,6 +396,7 @@ shape = SubResource("WestPlatform")
 one_way_collision = true
 
 [node name="Stone" type="Sprite2D" parent="Platforms/WestPlatform"]
+material = SubResource("StoneDetail")
 texture = SubResource("WestPlatformRegion")
 centered = false
 z_index = 0
@@ -397,6 +412,7 @@ shape = SubResource("EastPlatform")
 one_way_collision = true
 
 [node name="Stone" type="Sprite2D" parent="Platforms/EastPlatform"]
+material = SubResource("StoneDetail")
 texture = SubResource("EastPlatformRegion")
 centered = false
 z_index = 0
@@ -412,6 +428,7 @@ shape = SubResource("UpperGallery")
 one_way_collision = true
 
 [node name="Stone" type="Sprite2D" parent="Platforms/UpperGallery"]
+material = SubResource("StoneDetail")
 texture = SubResource("GalleryRegion")
 centered = false
 z_index = 0
@@ -451,48 +468,37 @@ position = Vector2(331, 853)
 top_level = true
 process_callback = 0
 
-[node name="RouteMarkers" type="Node2D" parent="."]
-z_index = 3
+[node name="DuskShelf" type="StaticBody2D" parent="Platforms"]
+position = Vector2(224, 816)
+collision_layer = 1
+collision_mask = 0
 
-[node name="First" type="Label" parent="RouteMarkers"]
-offset_left = 306
-offset_top = 752
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 14
-text = "①  桥台"
+[node name="Collision" type="CollisionShape2D" parent="Platforms/DuskShelf"]
+position = Vector2(0, 4)
+shape = SubResource("HerbShelf")
+one_way_collision = true
 
-[node name="Second" type="Label" parent="RouteMarkers"]
-offset_left = 242
-offset_top = 615
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 14
-text = "②"
+[node name="Stone" type="Sprite2D" parent="Platforms/DuskShelf"]
+material = SubResource("StoneDetail")
+texture = SubResource("ShelfStone")
+scale = Vector2(0.31, 0.51)
+position = Vector2(0, 11)
 
-[node name="Third" type="Label" parent="RouteMarkers"]
-offset_left = 612
-offset_top = 609
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 14
-text = "③"
+[node name="DawnShelf" type="StaticBody2D" parent="Platforms"]
+position = Vector2(788, 626)
+collision_layer = 1
+collision_mask = 0
 
-[node name="Fourth" type="Label" parent="RouteMarkers"]
-offset_left = 646
-offset_top = 339
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.79, 1)
-theme_override_colors/font_outline_color = Color(0.08, 0.16, 0.2, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 14
-text = "④  钟楼"
+[node name="Collision" type="CollisionShape2D" parent="Platforms/DawnShelf"]
+position = Vector2(0, 4)
+shape = SubResource("HerbShelf")
+one_way_collision = true
+
+[node name="Stone" type="Sprite2D" parent="Platforms/DawnShelf"]
+material = SubResource("StoneDetail")
+texture = SubResource("ShelfStone")
+scale = Vector2(0.31, 0.51)
+position = Vector2(0, 11)
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
 

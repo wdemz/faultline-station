@@ -1,0 +1,77 @@
+逐神终焉 · 骑士外观验证    2026-12-15
+Node.js v24.22.3  /  Godot 4.7.2.stable.official.ed1daf0bf  /  GL Compatibility
+基线和改造后均运行构建、动作检查、导入、渲染预览和六项测试。所有命令均返回 0。
+下列为改造后输出，导入进度条和重复引擎版本行已省略。
+
+> node art_pipeline/build_knight.mjs
+exit 0
+
+> node art_pipeline/check_knight_attacks.mjs
+PASS  Physical blade profile and contact flash at frame 15
+PASS  Run and stair plants, greatsword reach, boots, blade clearance and transitions
+PASS  Reach, climb plants, traversal, recoil, vault, dance steps and clasp tracks
+
+> godot --path . --headless --script res://art_pipeline/prepare_knight_portrait.gd
+portrait  OK  (230, 344)  44 colors
+PASS  Repeated portrait build produced the same SHA-256
+
+> godot --path . --headless --import
+exit 0
+WARNING: Detected another project.godot at res://cistern-hall/godot_project. The folder will be ignored.
+基线导入也有这条警告。嵌套工程保持原状。
+
+> godot --path . --fixed-fps 60 --script res://art_pipeline/preview_knight.gd
+OpenGL API 3.3.0 NVIDIA 610.62 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 5070 Laptop GPU
+force  OK
+grips  OK
+duet  OK
+stride  OK
+swordplay  OK
+contrast  OK
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/knight_motion_test.gd
+PASS  knight contact, interruption, double jump, dash, wall, inverted gravity, respawn, stride
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/knight_combo_test.gd
+PASS  knight ground combo, buffered input, timing, turn, reset, jump, bell and legacy player
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/knight_greatsword_test.gd
+PASS  five normals, five-hit link, charge damage, directional guard, riposte, cancels and dancer parry
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/knight_belfry_test.gd
+PASS  climb, hold, jump off, regrab, interrupted attack and dash, knockback and west checkpoint
+PASS  west edge jump, grab, swing, release and east landing
+PASS  upper vine ascent, descent, death and checkpoint respawn
+PASS  bell windup, cancellation, contact and unlock
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/knight_interactions_test.gd
+PASS  hammer pickup, strike, safe save, vault into clinic
+PASS  mirror strike timing, lift transfer
+PASS  rope, traverse, lever, return, reboard lift
+PASS  passage, inverted switch, artifact, portal
+PASS  both spiral stairs, floor collapse and cellar landing
+PASS  theatre curtain and bridge ending
+
+> godot --path . --headless --fixed-fps 60 --script res://tests/treasury_canon_test.gd
+PASS  original forty-bar score, piano range, attack accents
+PASS  direct start, opening jump hit, automatic next window, door entry
+PASS  slow and fast cuts, locked aim, jump, timed counter and ground riposte
+PASS  black key reminder, 25.67 px lift, non-core feedback, breakaway
+PASS  correction, timing, three jump hits
+PASS  black key graze, six spotlight hits, core route, damage limits
+PASS  zero health, kneel, peaceful persistence, dialogue and invitation
+PASS  correction, timing, three jump hits
+PASS  three 16-step variations, leaps, half-turns, 3 s spotlights, dodge route
+PASS  zero health, kneel, peaceful persistence, dialogue and invitation
+PASS  invitation, cancel/rejoin, duet, bow, crown
+PASS  full replay, single reward, exit to arcade
+
+附加检查（备份图集和内存存档）
+PASS  knight.png  3456x3248  696 updated, non-empty cells. Max opaque Y relative to sole: 2
+PASS  Idle height 96..97 px. Sole at Y=104.
+PASS  knight_strikes.png  3960x4050  405 updated, non-empty cells. Max opaque Y relative to sole: 0
+PASS  knight_stances.png  1848x4050  189 updated, non-empty cells. Max opaque Y relative to sole: 0
+PASS  1290 cells verified against pre-build backup
+移动图集低于脚底的 2 px 为 double_jump 第 0 与 23 帧的青白火花，与基线相同。
+PASS  knight_gloves.json SHA-256 identical to baseline
+PASS  Pause, portrait, resume focus and unpause

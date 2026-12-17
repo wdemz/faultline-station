@@ -1,0 +1,63 @@
+extends "res://tests/journey_test.gd"
+const Art = preload("res://scripts/journey/RelicArt.gd")
+
+func run() -> void:
+    var selector = load("res://scripts/journey/SceneSelect.gd")
+    capture = "--capture" in OS.get_cmdline_user_args()
+    manager = root.get_node("LevelManager")
+    saves = root.get_node("SaveSystem")
+    saves.set_script(MemorySave)
+    for id in Art.SIGNS:
+        for line in Art.SIGNS[id]:
+            check(line.length()==11, "icon width "+id)
+    change_scene_to_file("res://scenes/levels/SkyBelfry.tscn")
+    await scene_changed
+    await frames(3)
+    await shot("preview-cover")
+    await tap(KEY_F7)
+    await frames(3)
+    check(paused, "stay paused while choosing a scene")
+    await shot("preview-menu")
+    await tap(KEY_ESCAPE)
+    check(paused and current_scene.has_node("Title"),"close selector")
+    await tap(KEY_F7)
+    await tap(KEY_ENTER)
+    await frames(18)
+    check(current_scene.section=="S3" and not paused,"enter first preview")
+    check(current_scene.save_slot()=="descent-preview","separate save slot")
+    var lights = current_scene.get_node("EchoLight")
+    check(lights.tide_fish==3,"fish from tower")
+    Input.action_press("move_right")
+    for i in 200:
+        if current_scene.player.position.x>555: break
+        await physics_frame
+    Input.action_release("move_right")
+    await frames(4)
+    for step in lights.struck:
+        check(step>=0,"all stair chimes")
+    await tap(KEY_W)
+    await frames(68)
+    check(current_scene.section=="01" and current_scene.save_slot()=="descent-preview","carry preview flag through door")
+    await shot("preview-hall")
+    await tap(KEY_F5)
+    check(saves.latest.get("scene_preview")==true,"preview flag in snapshot")
+    await tap(KEY_B)
+    await tap(KEY_D)
+    await tap(KEY_D)
+    await shot("preview-journal")
+    await tap(KEY_ESCAPE)
+    for i in range(1,selector.PLACES.size()):
+        var data: Dictionary = selector.state(i)
+        await enter(data.section,data)
+        await frames(8)
+        check(current_scene.current_room()==selector.PLACES[i][0],"preview room "+str(i))
+        check(current_scene.save_slot()=="descent-preview","isolated preview "+str(i))
+        await shot("preview-"+str(i))
+    await tap(KEY_ESCAPE)
+    var home = current_scene.get_node("PauseMenu/Overlay/Center/Card/Menu/Return")
+    home.pressed.emit()
+    home.pressed.emit()
+    await frames(6)
+    check(current_scene.has_node("Title") and current_scene.save_slot()=="descent","return to campaign slot")
+    print("Scene select, stair melody and save isolation checks complete")
+    quit(int(failed))

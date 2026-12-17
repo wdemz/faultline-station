@@ -16,7 +16,13 @@ func apply_motion(player, input: Dictionary) -> bool:
     var query := PhysicsRayQueryParameters2D.create(
         from, from + Vector2(signf(input["x"]) * reach, 0), Constants.WALL
     )
-    if player.get_world_2d().direct_space_state.intersect_ray(query).is_empty():
+    var space: PhysicsDirectSpaceState2D = player.get_world_2d().direct_space_state
+    if space.intersect_ray(query).is_empty():
+        # Anticipate the next three ticks of travel visually. Only the
+        # original short ray above can grant control or change velocity.
+        if player.attack_in_sprite and not player.is_grounded() and input["y"] < 0:
+            query.to.x += player.velocity.x * 0.05
+            player.wall_approach = not space.intersect_ray(query).is_empty()
         return false
     var speed: float = params["climb_speed"] if input["y"] < 0.0 else params["descent_speed"]
     player.motion_action = &"wall"

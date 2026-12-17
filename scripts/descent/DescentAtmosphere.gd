@@ -19,16 +19,16 @@ var _section: String
 var _width: float
 var _height: float
 var _time := 0.0
-var _people := false
 
 
 func build(data: Dictionary, camera: Camera2D) -> void:
     _camera = camera
     _realm = data["realm"]
     _section = data["section"]
+    if _section == "02":
+        return
     _width = data["width"]
     _height = data["height"] - (30.0 if _section in ["S1", "S2"] else 86.0)
-    _people = _section in ["mortal", "05"]
     var rng := RandomNumberGenerator.new()
     rng.seed = 731
     var drifting_up := _realm == "abyss" or _section == "S2"
@@ -53,8 +53,10 @@ func _draw() -> void:
     var focus := _camera.get_screen_center_position()
     var view_size := get_viewport_rect().size / _camera.zoom
     var visible_area := Rect2(focus - view_size * 0.5, view_size).grow(20.0)
-    if _people and visible_area.position.x < Layout.ROOM_WIDTH + Layout.PASSAGE_WIDTH:
-        _draw_people()
+    if _section in ["mortal", "05"] and visible_area.position.x < Layout.ROOM_WIDTH + Layout.PASSAGE_WIDTH:
+        _draw_people(focus.x)
+    elif _section in [Layout.CLINIC, "08"]:
+        _draw_figure(Vector2(269, 282), Color("#354a48"), -1, 27)
     for mote in _motes:
         var at := Vector2(fposmod(mote.origin.x + _time * mote.speed.x + focus.x * 0.13, _width),
             fposmod(mote.origin.y + _time * mote.speed.y, _height))
@@ -66,6 +68,10 @@ func _draw() -> void:
             continue
         var flicker := 0.5 + 0.5 * sin(_time * 1.9 + mote.phase)
         var edge := smoothstep(0.0, 25.0, minf(minf(depth, _height - depth), minf(at.x, _width - at.x)))
+        if _section == "heaven":
+            # Keep camera-relative dust in the adjoining passages outside the nave.
+            var from_nave := absf(at.x - Layout.CHURCH_LIFT_FEET.x) - Layout.ROOM_WIDTH * 0.5
+            edge *= smoothstep(0.0, 24.0, from_nave)
         var color := _mote_color(depth)
         color.a = edge * flicker * (0.67 if _realm == "abyss" else 0.43)
         draw_rect(Rect2(at.round(), mote.size), color)
@@ -86,32 +92,31 @@ func _mote_color(depth: float) -> Color:
             return DUST
 
 
-func _draw_people() -> void:
-    # The smaller figures walk along the rear lane, below the shopfronts.
-    for index in 5:
-        var distance := 100.0 + index * 6.0
-        var cycle := fposmod(_time * (8.0 + index * 1.5) + index * 34.0, distance * 2.0)
-        var x := 212.0 + index * 21.0 + minf(cycle, distance * 2.0 - cycle)
-        var foot := Vector2(x, 251.0 + index % 3 * 6.0).round()
-        var coat := Color("#25343f") if index % 2 == 0 else Color("#49393b")
-        var facing := 1 if cycle < distance else -1
-        _draw_figure(foot, coat, facing, 17 + index % 3 * 3)
+func _draw_people(camera_x: float) -> void:
+    # Scale around the feet so the silhouettes stay grounded on the alley paving.
+    var drift := roundf(clampf(camera_x - 320.0, 0.0, 632.0) * 0.11)
+    draw_set_transform(Vector2(243 + drift, 257), 0.0, Vector2.ONE * 0.62)
+    _draw_figure(Vector2.ZERO, Color("#25343f"), 1, 23)
+    draw_set_transform(Vector2(267 + drift, 262), 0.0, Vector2.ONE * 0.78)
+    _draw_figure(Vector2.ZERO, Color("#49393b"), -1, 21)
+    draw_set_transform(Vector2(479 + drift, 255), 0.0, Vector2.ONE * 0.65)
+    _draw_figure(Vector2.ZERO, Color("#34403e"), -1, 20)
+    draw_set_transform(Vector2.ZERO)
     if _section == "mortal":
-        _draw_figure(Vector2(Layout.ROOM_WIDTH + 321, 258), Color("#453131"), 1, 24, false)
-        _draw_figure(Vector2(Layout.ROOM_WIDTH + 337, 255), Color("#34403e"), -1, 21, false)
+        _draw_figure(Vector2(Layout.ROOM_WIDTH + 321, 258), Color("#453131"), 1, 24)
+        _draw_figure(Vector2(Layout.ROOM_WIDTH + 337, 255), Color("#34403e"), -1, 21)
 
 
-func _draw_figure(foot: Vector2, coat: Color, facing: int, height: int, walking := true) -> void:
-    var stride := int(roundf(3.0 * sin(_time * 9.0 + foot.y))) if walking else 1
+func _draw_figure(foot: Vector2, coat: Color, facing: int, height: int) -> void:
     var body := foot - Vector2(0, height)
     var hem := foot - Vector2(0, 4)
     var shade := coat.darkened(0.32)
     draw_rect(Rect2(foot + Vector2(-5, 0), Vector2(11, 1)), Color("#19242770"))
-    draw_line(hem + Vector2(-2, -1), foot + Vector2(stride - 1, 0), shade, 2.0)
-    draw_line(hem + Vector2(2, -1), foot + Vector2(1 - stride, 0), shade, 2.0)
+    draw_line(hem + Vector2(-2, -1), foot, shade, 2.0)
+    draw_line(hem + Vector2(2, -1), foot + Vector2(1, 0), shade, 2.0)
     draw_colored_polygon(PackedVector2Array([body + Vector2(-3, 5), body + Vector2(3, 5),
         hem + Vector2(4, 1), hem + Vector2(-4, 0)]), coat)
     draw_rect(Rect2(body + Vector2(-2, 1), Vector2(5, 5)), coat)
     draw_rect(Rect2(body + Vector2(-3, 1), Vector2(6, 2)), coat.lightened(0.10))
     draw_rect(Rect2(body + Vector2(2 * facing, 3), Vector2(1, 2)), Color("#93765f"))
-    draw_line(body + Vector2(3 * facing, 7), hem + Vector2((3 + absi(stride)) * facing, -2), shade, 2.0)
+    draw_line(body + Vector2(3 * facing, 7), hem + Vector2(4 * facing, -2), shade, 2.0)

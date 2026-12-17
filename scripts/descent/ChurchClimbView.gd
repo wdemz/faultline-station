@@ -53,6 +53,7 @@ func start(solved: bool, knight := false) -> void:
     _hand_x = GRIPS[0].x
     _pulled = 1.0 if solved else 0.0
     _climber.flip_h = false
+    _climber.scale = Vector2.ONE
     move_climber(0.0, 0.0)
 
 
@@ -62,9 +63,19 @@ func move_climber(direction: float, delta: float) -> void:
     _hand_x = target
     var hand := _course_position()
     if _knight:
-        # Hands pass one another once per stone. The rear view works both ways.
-        var step := fposmod(_hand_x - GRIPS[0].x, 48.0) / 48.0
-        _climber.frame_coords = Vector2i(floori(step * Knight.FRAMES), Knight.ROWS.find(&"traverse"))
+        # One lead-and-follow step per actual interval. Mirror around the
+        # sole origin (Sprite2D.flip_h would also mirror the offset).
+        var step := 0.0
+        if moved:
+            _climber.scale.x = signf(direction)
+            for i in range(1, GRIPS.size()):
+                if _hand_x <= GRIPS[i].x:
+                    var u := inverse_lerp(GRIPS[i - 1].x, GRIPS[i].x, _hand_x)
+                    step = u if direction > 0.0 else 1.0 - u
+                    # Keep the old hand on its stone until the new one lands.
+                    hand.y = lerpf(GRIPS[i - 1].y, GRIPS[i].y, smoothstep(0.34, 0.66, u))
+                    break
+        _climber.frame_coords = Vector2i(roundi(step * (Knight.FRAMES - 1)), Knight.ROWS.find(&"traverse"))
         _climber.position = hand + Vector2(0, Knight.GRIP_HEIGHT)
         return
     var frame := 1 + floori(_hand_x / 11.0) % 2 if moved else 0
@@ -96,6 +107,7 @@ func pull(amount: float) -> void:
     _pulled = amount
     if _knight:
         # The free hand traces the knob's arc relative to the last handhold.
+        _climber.scale.x = 1.0
         _climber.position = GRIPS[-1] + Vector2(0, Knight.GRIP_HEIGHT)
         _climber.frame_coords = Vector2i(roundi(amount * (Knight.FRAMES - 1)), Knight.ROWS.find(&"lever"))
     else:

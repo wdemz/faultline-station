@@ -3,10 +3,14 @@ extends "res://scripts/levels/Level.gd"
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
+const Journey = preload("res://scripts/journey/Journey.gd")
+var journey: Journey
 const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Knight = preload("res://scripts/player/Knight.gd")
+const KnightPortrait = preload("res://scripts/ui/KnightPortrait.gd")
 const Sentinel = preload("res://scripts/descent/Sentinel.gd")
 const WorkshopPuzzle = preload("res://scripts/descent/WorkshopPuzzle.gd")
+const Infirmary = preload("res://scripts/descent/Infirmary.gd")
 const AnatomyFloor = preload("res://scripts/descent/AnatomyFloor.gd")
 const HeavenHallStairs = preload("res://scripts/descent/HeavenHallStairs.gd")
 const HeavenHallWaterCurtain = preload("res://scripts/descent/HeavenHallWaterCurtain.gd")
@@ -36,6 +40,7 @@ const CHURCH_AISLE_SPEED := 66.0
 
 @export var initial_section := "S3"
 @export var start_at_piano := false
+@export var start_at_infirmary := false
 var section := "S3"
 var entry := ""
 var transferring := false
@@ -47,9 +52,12 @@ var nearby_route: Dictionary = {}
 var _displayed_room := ""
 var profession_id := ""
 var _professions: Dictionary = {}
+var _profession_recipes: Dictionary = {}
+var _base_player_tuning: Dictionary
 var _passage_barriers: Array[int] = []
 var _scenery: Node2D
 var _workshop: WorkshopPuzzle
+var _infirmary: Infirmary
 var _anatomy_floor: AnatomyFloor
 var _anatomy_hint: Label
 var _hall_stairs: HeavenHallStairs
@@ -79,17 +87,21 @@ func _level_data() -> Dictionary:
     section = stored if stored in Layout.ROOMS else initial_section
     var arrival: Variant = progress.get("entry", "")
     entry = arrival if arrival is String else ""
-    if stored in ["B2", "E1", "E2", "E3"]:
-        section = "bridge_gate"
-        entry = ""
-        progress.erase("position")
-        progress.erase("checkpoint")
     if section == "mortal":
         _migrate_workshop_progress()
-    var layout := Layout.build(section, entry)
+    var catalog := Config.read(PROFESSIONS_CONFIG)
+    _professions = catalog.get("professions", {})
+    _profession_recipes = catalog.get("recipes", {})
+    set_profession(catalog.get("default_profession", ""))
+    var saved_profession: Variant = progress.get("profession_id")
+    if saved_profession is String:
+        set_profession(saved_profession)
+    var layout := Layout.build(section, entry, profession_id)
     if start_at_piano and progress.is_empty():
         layout["spawn"] = [Layout.TREASURY_START_X + TreasuryPuzzle.CROWN_PEDESTAL.x,
             Layout.FLOOR - Layout.CHECKPOINT_HEIGHT]
+    if start_at_infirmary and progress.is_empty():
+        layout["spawn"] = [Layout.INFIRMARY_START + 479, Layout.FLOOR - Layout.CHECKPOINT_HEIGHT]
     _passage_barriers = layout["passage_barriers"]
     var saved_layout: int = int(progress.get("chapter_layout", 0))
     if section in Layout.CHAPTER and saved_layout == 0:
@@ -98,12 +110,6 @@ func _level_data() -> Dictionary:
         TreasuryPuzzle.migrate_progress(progress, section)
     if section == "abyss" and saved_layout < ABYSS_FLOOR_LAYOUT_VERSION:
         _migrate_abyss_floor()
-    var catalog := Config.read(PROFESSIONS_CONFIG)
-    _professions = catalog.get("professions", {})
-    set_profession(catalog.get("default_profession", ""))
-    var saved_profession: Variant = progress.get("profession_id")
-    if saved_profession is String:
-        set_profession(saved_profession)
     return layout
 
 
@@ -161,6 +167,9 @@ func _ready() -> void:
         _add_passage_barrier(barrier)
     if data["spiral"] or section in ["S3", "return"]:
         player.floor_snap_length = 5.0
+    if data["spiral"]:
+        player.camera.limit_top = -24
+        player.camera.reset_smoothing()
     _build_scenery()
     if section == Layout.HEAVEN_HALL:
         _hall_stairs = HeavenHallStairs.new()
@@ -174,11 +183,9 @@ func _ready() -> void:
     for shape in player.visual.get_children():
         shape.hide()
     var sprite: Pilgrim
-    if profession_id == "knight":
+    if _uses_knight_avatar():
         sprite = Knight.new()
         sprite.name = "Knight"
-        # Gameplay settings are cached and shared with other levels.
-        player.tuning = player.tuning.merged(get_current_profession()["tuning"], true)
     else:
         sprite = Pilgrim.new()
         sprite.texture = PILGRIM_SHEET
@@ -186,6 +193,8 @@ func _ready() -> void:
     sprite.actor = player
     sprite.dust_tint = Color(Layout.PALETTE[data["realm"]], 0.47)
     player.visual.add_child(sprite)
+    _base_player_tuning = player.tuning
+    _apply_profession_tuning()
     EventBus.item_collected.connect(func(_item: String) -> void: player.cue_action(&"pickup", 0.32))
     if section == Layout.HEAVEN_HALL:
         var water_curtain := HeavenHallWaterCurtain.new()
@@ -199,6 +208,15 @@ func _ready() -> void:
         player.attack_hit_frame.connect(_try_heaven_hall_lift)
     player.slash.color = Color("#f8ddad99")
     _style_interface()
+    journey = Journey.new()
+    add_child(journey)
+    journey.setup(self)
+    Soundscape.enter(self)
+    if section == "heaven":
+        _infirmary = Infirmary.new()
+        _infirmary.position.x = Layout.INFIRMARY_START
+        add_child(_infirmary)
+        _infirmary.build(self, hud, _profession_recipes.get("infirmary_butterfly", {}))
     if _hall_lift:
         _hall_lift_hint = _badge($Signs, Color("#b0ebea"))
     if section == Layout.WORKSHOP:
@@ -220,6 +238,9 @@ func _ready() -> void:
         player.camera.reset_smoothing()
         player.camera.force_update_scroll()
     var room_arrival := progress.erase("room_arrival")
+    var room_wipe := Vector2(float(progress.get("room_wipe_x", 0)), float(progress.get("room_wipe_y", 0)))
+    progress.erase("room_wipe_x")
+    progress.erase("room_wipe_y")
     if section == "heaven":
         _treasury = TreasuryPuzzle.new()
         _treasury.name = "TreasuryPuzzle"
@@ -282,7 +303,14 @@ func _ready() -> void:
                 or (section == Layout.THEATRE_BACKSTAGE and entry == "right")
                 or (section == "mortal" and entry == "backstage_left")):
             player.facing = -1.0
-        _reveal_room(_room_cover(1.0, section, player.global_position))
+        var cover := _room_cover(1.0, section, player.global_position, -room_wipe)
+        if room_wipe.y>0. and section in ["mortal","abyss"]:
+            $EchoLight.vista.passage()
+        if section == Layout.CLINIC and sprite is Knight:
+            sprite.finish_vault()
+            _reveal_room(cover, 0.10)
+        else:
+            _reveal_room(cover)
 
 
 func _build_scenery() -> void:
@@ -336,9 +364,11 @@ func _process(delta: float) -> void:
         _displayed_room = room
         _show_room_name(room)
     var closest: Dictionary = {}
-    var distance_squared := Layout.GATE_REACH * Layout.GATE_REACH
+    var distance_squared := INF
     var player_segment := _passage_segment(player.position.x)
     for route: Dictionary in data["routes"]:
+        if section == "B2" and journey.foe:
+            break
         if transferring or finished or (_workshop and _workshop.is_striking) or (_treasury and _treasury.inverted):
             break
         if route["hint"].is_empty():
@@ -356,8 +386,9 @@ func _process(delta: float) -> void:
         nearby_route = closest
         _update_route_prompt()
     if route_label.visible:
+        var clearance := 108.0 if _treasury_view or section in ["S1","S2","S4","clinic"] or nearby_route["target"]=="S1" else 72.0
         _move_prompt(route_label, Vector2(nearby_route["x"],
-            nearby_route["floor"] - maxf(72.0, nearby_route["prompt_height"]) - 3.0))
+            nearby_route["floor"] - maxf(clearance, nearby_route["prompt_height"]) - 3.0))
         var direction: int = nearby_route.get("walk_direction", 0)
         if (_route_unlocked(nearby_route) and player.velocity.x * direction > 0 and player.is_on_floor()
                 and absf(player.position.x - nearby_route["x"]) <= Layout.WALK_GATE_REACH):
@@ -407,7 +438,7 @@ func _depart_through_treasury_circle(at: Vector2) -> void:
 
 func _update_hall_lift_prompt() -> void:
     var center := HeavenHallLift.FLOOR_HOME
-    _hall_lift_hint.visible = (not transferring and player.health > 0
+    _hall_lift_hint.visible = (not transferring and player.health > 0 and not journey.foe
         and absf(player.position.x - center.x) < 89.0)
     if not _hall_lift_hint.visible:
         return
@@ -796,6 +827,7 @@ func _update_treasury_prompt() -> void:
 
 func _treasury_crown_collected() -> void:
     player.cue_action(&"pickup", 0.52)
+    journey.collect("03")
     hud.show_notice("获得宝石皇冠", "")
     _refresh_pause_abilities()
 
@@ -824,6 +856,9 @@ func _quit_treasury() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if _infirmary and _infirmary.handle_input(event):
+        get_viewport().set_input_as_handled()
+        return
     if _treasury and not transferring and not finished and not event.is_echo():
         if (event.is_action_pressed("move_up") and _treasury.press_gravity_switch()) \
                 or _treasury.handle_canon_choice(event):
@@ -850,6 +885,9 @@ func _travel(route: Dictionary) -> void:
         return
     if _church_puzzle and _church_puzzle.active:
         return
+    if section == "B2" and journey.foe:
+        journey.tell("离开桥心可中止挑战，再选择去路。")
+        return
     var reach_direction := signf(route["x"] - player.position.x)
     if reach_direction != 0.0:
         player.facing = reach_direction
@@ -867,6 +905,12 @@ func _travel(route: Dictionary) -> void:
         await get_tree().create_timer(0.4, false).timeout
         $PauseMenu.ending_heading = data["ending"]
         $PauseMenu.ending_message = data["ending_message"]
+        var book := journey.book
+        if section == "E3" and book.unbound:
+            $PauseMenu.ending_message = "剑落下时，十二双眼睛合上了。你走向无人注视的黎明。"
+        elif section == "E3" and book.ARTIFACTS.keys().all(func(key): return key in book.records):
+            $PauseMenu.ending_message = "四件神器奏响终音，桥下的人第一次抬起了头。"
+        $PauseMenu.ending_message += "\n圣器 %d / 12   ·   %s" % [book.records.size(), book.time_text()]
         _complete(player)
         return
     var passage_door := route.has("arrival")
@@ -882,13 +926,26 @@ func _travel(route: Dictionary) -> void:
     var through_window: bool = route.get("requires_glass_broken", false)
     if through_window:
         threshold = Layout.WORKSHOP_WINDOW - Vector2(0, 22)
-    var cover := _room_cover(0.0, route["target"], threshold)
-    _begin_transfer(&"vault" if through_window else &"interact", 0.56 if through_window else 0.32)
+    var wipe := Vector2(float(route.get("walk_direction", 0)), 0.0)
+    if (route["target"] in ["S1", "S2"] and section != "S4") or (data.spiral and route.target in ["mortal","abyss"]):
+        wipe = Vector2.DOWN
+    if not passage_door and wipe != Vector2.ZERO:
+        state["room_wipe_x"] = wipe.x
+        state["room_wipe_y"] = wipe.y
+    var cover := _room_cover(0.0, route["target"], threshold, wipe)
+    _begin_transfer(&"vault" if through_window else &"interact", Knight.VAULT_TIME if through_window else 0.32)
     var fade := create_tween()
-    if through_window:
-        var sill := Layout.WORKSHOP_WINDOW - Vector2(0, player.body_half_height())
-        fade.tween_property(player, "position", sill, 0.32).set_trans(Tween.TRANS_SINE)
-    fade.tween_property(cover.material, "shader_parameter/progress", 1.0, 0.32).set_trans(Tween.TRANS_SINE)
+    if through_window and player.attack_in_sprite:
+        var origin: Vector2 = player.position
+        player.motion_action = &"vault"
+        player.motion_progress = 0.0
+        fade.tween_method(_vault_to_sill.bind(origin), 0.0, 0.70, Knight.VAULT_TIME * 0.70)
+        fade.parallel().tween_property(cover.material, "shader_parameter/progress", 1.0, 0.10).set_delay(0.30)
+    else:
+        if through_window:
+            var sill := Layout.WORKSHOP_WINDOW - Vector2(0, player.body_half_height())
+            fade.tween_property(player, "position", sill, 0.32).set_trans(Tween.TRANS_SINE)
+        fade.tween_property(cover.material, "shader_parameter/progress", 1.0, 0.32).set_trans(Tween.TRANS_SINE)
     await fade.finished
     player.set_physics_process(true)
     if player.health <= 0:
@@ -919,7 +976,21 @@ func _travel(route: Dictionary) -> void:
         _reveal_room(cover)
 
 
-func _room_cover(progress_amount: float, destination: String, threshold: Vector2) -> ColorRect:
+func _vault_to_sill(t: float, origin: Vector2) -> void:
+    # The middle three offsets are the inverse of the supporting gauntlet
+    # in knight_motion.mjs. Use the actual approach height for the jump.
+    var sill := Layout.WORKSHOP_WINDOW - Vector2(0, player.body_half_height())
+    var mirror := Vector2(player.facing, 1)
+    var path := [origin, origin, origin.lerp(sill - Vector2(26, 0) * mirror, 0.38),
+        sill + Vector2(-21, 49) * mirror, sill + Vector2(-14, 30) * mirror,
+        sill + Vector2(-4, 13) * mirror, sill + Vector2(6, -4) * mirror, sill + Vector2(14, 0) * mirror]
+    var key := mini(6, floori(t * 10.0))
+    player.position = path[key].lerp(path[key + 1], t * 10.0 - key)
+    player.motion_progress = t
+
+
+func _room_cover(progress_amount: float, destination: String, threshold: Vector2,
+        wipe := Vector2.ZERO) -> ColorRect:
     var layer := CanvasLayer.new()
     layer.layer = 4
     add_child(layer)
@@ -937,6 +1008,11 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
     material.shader = DOOR_FADE
     material.set_shader_parameter("threshold", _room_cover_focus(threshold))
     material.set_shader_parameter("aspect", viewport_size.aspect())
+    material.set_shader_parameter("wipe", wipe)
+    if wipe.y != 0.:
+        material.set_shader_parameter("fog_tint",{
+            "S1":Color("#83d8e2"),"mortal":Color("#279eb1"),
+            "S2":Color("#366f8a"),"abyss":Color("#b65065")}.get(destination,shade))
     material.set_shader_parameter("shade", shade)
     material.set_shader_parameter("progress", progress_amount)
     cover.material = material
@@ -951,9 +1027,9 @@ func _room_cover_focus(at: Vector2) -> Vector2:
     return in_view.clamp(Vector2(0.06, 0.06), Vector2(0.94, 0.94))
 
 
-func _reveal_room(cover: ColorRect) -> Tween:
+func _reveal_room(cover: ColorRect, duration := 0.38) -> Tween:
     var fade := create_tween()
-    fade.tween_property(cover.material, "shader_parameter/progress", 0.0, 0.38).set_trans(Tween.TRANS_SINE)
+    fade.tween_property(cover.material, "shader_parameter/progress", 0.0, duration).set_trans(Tween.TRANS_SINE)
     fade.tween_callback(cover.get_parent().queue_free)
     return fade
 
@@ -964,6 +1040,8 @@ func _snapshot() -> Dictionary:
     state["entry"] = entry
     state["chapter_layout"] = Layout.CHAPTER_LAYOUT_VERSION
     state["profession_id"] = profession_id
+    if journey:
+        state["journey"] = journey.book.snapshot()
     if _hall_stairs and _hall_stairs.tier > 0:
         state["heaven_hall_tier"] = _hall_stairs.tier
     else:
@@ -992,6 +1070,37 @@ func set_profession(id: String) -> bool:
     return true
 
 
+func fuse_profession(recipe_id: String) -> bool:
+    var result := _fusion_result(recipe_id)
+    if not set_profession(result):
+        return false
+    _apply_profession_tuning()
+    _refresh_pause_abilities()
+    return true
+
+
+func fusion_preview(recipe_id: String) -> String:
+    var definition: Dictionary = _professions.get(_fusion_result(recipe_id), {})
+    return definition.get("name", "")
+
+
+func _fusion_result(recipe_id: String) -> String:
+    var recipe: Dictionary = _profession_recipes.get(recipe_id, {})
+    var results: Dictionary = recipe.get("result", {})
+    return results.get(profession_id, "")
+
+
+func _uses_knight_avatar() -> bool:
+    return get_current_profession().get("avatar", profession_id) == "knight"
+
+
+func _apply_profession_tuning() -> void:
+    # The unmodified settings are cached and shared with other levels.
+    player.tuning = _base_player_tuning.merged(get_current_profession().get("tuning", {}), true)
+    if journey:
+        journey.update_stats()
+
+
 ## Give the character panel its own copy of the current profession data.
 func get_current_profession() -> Dictionary:
     var definition: Dictionary = _professions.get(profession_id, {})
@@ -999,7 +1108,7 @@ func get_current_profession() -> Dictionary:
 
 
 func save_slot() -> String:
-    return "descent"
+    return "descent-preview" if progress.get("scene_preview") == true else "descent"
 
 
 func current_room() -> String:
@@ -1067,6 +1176,12 @@ func _checkpoint_beacon(area: Area2D) -> CanvasItem:
 
 
 func _sign(title: String, at: Vector2, tint: Color) -> Label:
+    if title.begins_with("存档") and section != "bridge_gate":
+        at.y -= 54
+    elif section in ["S1","S2"]:
+        at += Vector2(142,38)
+    elif section == "abyss" and title.contains("回桥"):
+        at.y -= 55
     var label := super._sign(title, at, tint)
     label.add_theme_color_override("font_outline_color", Color("#18202b"))
     label.add_theme_constant_override("outline_size", 5)
@@ -1082,17 +1197,34 @@ func _style_interface() -> void:
     top.offset_right = -10
     top.offset_top = 8
     top.offset_bottom = 31
-    hud.health_label.add_theme_font_size_override("font_size", 12)
-    hud.health_label.add_theme_stylebox_override("normal", HUD.descent_badge(Color("#eea49b")))
+    # Copy after all room-specific water and glass passes, before any HUD.
+    hud.layer = 2
+    var grade := CanvasLayer.new()
+    grade.layer = 1
+    add_child(grade)
+    var copy := BackBufferCopy.new()
+    copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+    grade.add_child(copy)
+    var lens := ColorRect.new()
+    lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    grade.add_child(lens)
+    lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var light := ShaderMaterial.new()
+    light.shader = preload("res://scripts/descent/RealmLight.gdshader")
+    light.set_shader_parameter("sunlight",color)
+    lens.material = light
+    if section != Layout.BELFRY:
+        var lighting := preload("res://scripts/descent/EchoLight.gd").new()
+        add_child(lighting)
+        lighting.setup(self,light)
+    hud.health_label.hide()
+    hud.get_node("Layout/Controls").hide()
     hud.slots.add_theme_constant_override("separation", 5)
     hud.notice.offset_left = 10
-    hud.notice.offset_top = 39
-    var controls: Label = hud.get_node("Layout/Controls")
-    controls.text = "M 地图   ·   Esc 暂停"
-    controls.offset_right = -10
-    controls.offset_top = -21
-    controls.offset_bottom = -5
-    controls.add_theme_font_size_override("font_size", 11)
+    hud.notice.offset_top = 52
+    hud.title_label.add_theme_font_size_override("font_size",14)
+    hud.detail_label.add_theme_font_size_override("font_size",12)
+    hud.notice.add_theme_stylebox_override("panel",HUD.descent_badge(Color("#fbd99d")))
     var room_caption := CenterContainer.new()
     hud.get_node("Layout").add_child(room_caption)
     room_caption.anchor_right = 1.0
@@ -1113,24 +1245,60 @@ func _style_interface() -> void:
     pause_menu.resume_button.text = "继续探索"
     pause_menu.save_button.text = "保存进度"
     pause_menu.load_button.text = "读取存档"
+    if progress.get("scene_preview") == true:
+        pause_menu.heading.text = "场景试玩"
+        pause_menu.save_button.text = "保存试玩进度"
+        pause_menu.load_button.text = "读取试玩存档"
     pause_menu.get_node("Overlay/Center/Card/Menu/Quit").text = "退出游戏"
     var menu: VBoxContainer = pause_menu.heading.get_parent()
+    var options := Button.new()
+    options.name = "Settings"
+    options.text = "游戏设置"
+    options.pressed.connect(func():
+        pause_menu.panel.add_child(preload("res://scripts/ui/Preferences.gd").new()))
+    menu.add_child(options)
+    menu.move_child(options, menu.get_child_count()-2)
+    var home := Button.new()
+    home.name = "Return"
+    home.text = "返回封面"
+    home.pressed.connect(pause_menu.return_to_title)
+    menu.add_child(home)
+    menu.move_child(home,menu.get_child_count()-2)
+    menu.add_theme_constant_override("separation", 5)
+    for child in menu.get_children():
+        if child is Button:
+            child.custom_minimum_size.y = 25
+            child.focus_entered.connect(pause_menu._reset_action)
+            child.add_theme_font_size_override("font_size", 14)
+            child.focus_entered.connect(Soundscape.cue.bind("tick",-20))
+            child.pressed.connect(Soundscape.cue.bind("accept"))
     _pause_abilities = Label.new()
     _pause_abilities.add_theme_font_size_override("font_size", 12)
     _pause_abilities.add_theme_color_override("font_color", Color("#c8baaa"))
     menu.add_child(_pause_abilities)
     menu.move_child(_pause_abilities, 1)
+    if _uses_knight_avatar():
+        _pause_abilities.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        KnightPortrait.new().install(pause_menu)
     _refresh_pause_abilities()
     EventBus.ability_unlocked.connect(_refresh_pause_abilities)
     EventBus.level_completed.connect(_pause_abilities.hide)
 
 
 func _refresh_pause_abilities(_id := "") -> void:
-    _pause_abilities.text = hud.ability_summary()
-    if progress.get(TreasuryPuzzle.KEY_FLAG) == true:
-        _pause_abilities.text += "\n教堂钥匙 已持有"
-    if _treasury and progress.get(TreasuryPuzzle.Canon.CROWN_FLAG) == true:
-        _pause_abilities.text += "\n宝石皇冠 已持有"
+    _pause_abilities.text = "职业 · " + str(get_current_profession().get("name", profession_id))
+    if journey:
+        var book := journey.book
+        if profession_id == "knight":
+            _pause_abilities.text = "职业 · " + book.CLASSES[book.role]
+        else:
+            _pause_abilities.text += "   /   " + book.CLASSES[book.role]
+        _pause_abilities.text += "    圣器 %d / 12" % book.records.size()
+    _pause_abilities.text += "\n" + hud.ability_summary()
+    var trophies := PackedStringArray()
+    if progress.get(TreasuryPuzzle.KEY_FLAG) == true: trophies.append("教堂钥匙")
+    if progress.get(TreasuryPuzzle.Canon.CROWN_FLAG) == true: trophies.append("宝石皇冠")
+    if not trophies.is_empty(): _pause_abilities.text += "\n已持有    " + "   ·   ".join(trophies)
 
 
 func _badge(parent: Node, color: Color) -> Label:

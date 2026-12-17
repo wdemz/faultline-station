@@ -70,6 +70,11 @@ func _run() -> void:
         "knight is the default profession")
     var knight = player.visual.get_node("Knight")
     _check(knight.visible and knight.texture == knight.IDLE_SHEET, "knight visible on entry")
+    var cell := Vector2i(knight.texture.get_size()) / Vector2i(knight.hframes, knight.vframes)
+    var idle: Image = knight.texture.get_image().get_region(Rect2i(Vector2i.ZERO, cell))
+    var height: float = knight.FOOT.y - idle.get_used_rect().position.y
+    var dancer_height: float = (boss.Ballerina.FEET.y - 471) * boss.Ballerina.ART_SCALE * boss.DANCER_SCALE + 5
+    _check(absf(height - dancer_height) <= 3.0, "standing heights match, including crest and key")
     _check(boss.phase == boss.Phase.INTRO and boss._running and boss._core_open(),
         "playable at scene creation without input")
     _check(is_equal_approx(room.dance_focus(), 1.0) and is_equal_approx(boss._core_until, 1.2),
@@ -127,7 +132,7 @@ func _check_direct_start() -> void:
     await _until(func(): return boss._core_open(), "next exposure without a mistake", 300)
     _check(is_equal_approx(boss._elapsed, boss.PHRASE * boss.Score.TICK_SECONDS),
         "next window on beat six")
-    _check(is_equal_approx(player.health, 4.5), "one graze per cut")
+    _check(is_equal_approx(player.health, 4.4), "one 6 percent graze per cut")
     player.set_health(5)
     player.position.x = room.position.x - 80.0
     await _frames(3)
@@ -179,7 +184,7 @@ func _check_reminders() -> void:
     await _until(func(): return boss._reminder_key == key, "beat eight")
     _check(player.health == 5 and boss._pose == boss.Pose.BOW, "bow before reminder")
     await _until(func(): return boss.dip > 0.0, "next beat kick")
-    _check(is_equal_approx(player.health, 4.8) and player.hurt_left == 0, "4 percent, no stagger")
+    _check(is_equal_approx(player.health, 4.75) and player.hurt_left == 0, "5 percent, no stagger")
     var peak := 0.0
     for frame in 30:
         peak = maxf(peak, room.FLOOR - player.body_half_height() - player.position.y)
@@ -247,7 +252,7 @@ func _reach_variation() -> void:
 func _check_core_route() -> void:
     await _stand(boss._melody_steps[0])
     await _until(func(): return boss._wave_hit, "note grazes black key")
-    _check(is_equal_approx(player.health, 4.85) and player.hurt_left == 0, "3 percent graze")
+    _check(is_equal_approx(player.health, 4.8) and player.hurt_left == 0, "4 percent graze")
     await _stand(boss._correct_white)
     await _until(func(): return boss._core_open(), "first spotlight")
     player.facing = 1.0
@@ -262,31 +267,40 @@ func _check_core_route() -> void:
     _check(is_equal_approx(player.health, 0.04), "nonlethal at low health")
     player.set_health(5.0)
     player.take_reminder_damage(0.4)
-    _check(is_equal_approx(player.health, 4.75), "5 percent cap")
+    _check(is_equal_approx(player.health, 4.7), "6 percent cap")
     player.set_health(5.0)
     print("PASS  black key graze, six spotlight hits, core route, damage limits")
 
 
 func _check_dodge_route() -> void:
-    var window := 0.0
-    var launches := 0
-    for frame in 540:
-        for note in boss._note_projectiles:
-            if boss._elapsed - note.born < 0.016:
-                launches += 1
-                _check(is_equal_approx(note.velocity.length(), boss.NOTE_SPEED), "fixed speed")
-                _check(is_zero_approx(note.velocity.y) or is_equal_approx(note.velocity.y, -boss.NOTE_SPEED * 0.5), "launch angle")
-        if boss._core_open():
-            window += 1.0 / 60.0
-            _check(boss._motion_duration == 0.0, "stationary spotlight")
-        await physics_frame
-    _check(launches == 16, "16 eighth notes, got %s" % launches)
-    _check(is_equal_approx(window, 3.0), "three seconds")
-    _check(boss.core_remaining() == 4, "first clean wave drains two units")
-    await _until(func(): return boss.phase == boss.Phase.YIELDED, "three clean waves", 1100)
+    var paths := []
+    for wave in 3:
+        var path: Array = boss._melody_steps.duplicate()
+        _check(path not in paths and path.size() == 16, "distinct 16-step variations")
+        _check(path.all(func(key): return key in boss._black), "black-key landings")
+        paths.append(path)
+        var window := 0.0
+        var launches := 0
+        var poses := {}
+        for frame in 540:
+            poses[boss._pose] = true
+            for note in boss._note_projectiles:
+                if boss._elapsed - note.born < 0.016:
+                    launches += 1
+                    _check(is_equal_approx(note.velocity.length(), boss.NOTE_SPEED), "fixed speed")
+                    _check(is_zero_approx(note.velocity.y) or is_equal_approx(note.velocity.y, -boss.NOTE_SPEED * 0.5), "launch angle")
+            if boss._core_open():
+                window += 1.0 / 60.0
+                _check(boss._motion_duration == 0.0, "stationary spotlight")
+            await physics_frame
+        _check(poses.has_all([boss.Pose.JETE, boss.Pose.PIVOT]), "leap and half-turn in each variation")
+        _check(launches == 16, "16 eighth notes, got %s" % launches)
+        _check(is_equal_approx(window, 3.0), "three seconds")
+        _check(boss.core_remaining() == 4 - 2 * wave, "each clean wave drains two units")
+    _check(boss.phase == boss.Phase.YIELDED, "three clean waves")
     _check(boss._avoided_waves == 3 and player.health == 5.0, "white-key immunity")
     _check(boss._note_projectiles.is_empty() and not boss._core_open(), "disarm")
-    print("PASS  sixteen eighth notes, 3 s spotlight, dodge route")
+    print("PASS  three 16-step variations, leaps, half-turns, 3 s spotlights, dodge route")
 
 
 func _check_dialogue(reenter: bool) -> void:
@@ -316,6 +330,27 @@ func _check_dialogue(reenter: bool) -> void:
     print("PASS  zero health, kneel, peaceful persistence, dialogue and invitation")
 
 
+func _check_dance_phrase(phrase: int) -> void:
+    var knight = player.visual.get_node("Knight")
+    var seen := {}
+    for frame in 405:
+        if boss._duet_count > phrase:
+            break
+        var dance = boss._figure.duet
+        _check(knight.animation == dance.clip and player.facing == -boss._facing, "partner faces and follows")
+        _check(knight.frame_coords.x == roundi(dance.amount * (knight.FRAMES - 1)), "pose on score")
+        _check(is_equal_approx(dance.weight, sin(PI * dance.amount))
+            and is_equal_approx(dance.sweep, sin(TAU * dance.amount)), "partner weight on score")
+        if dance.hold == 1.0:
+            var palm: Vector2 = knight.to_global(dance.glove_offset())
+            _check(palm.distance_to(dance.glove) < 0.01, "mirrored glove target through " + str(dance.clip))
+            _check(palm.distance_to(boss._figure.hand_point()) < 1.0, "clasp through " + str(dance.clip))
+        seen[dance.clip] = true
+        await physics_frame
+    _check(boss._duet_count == phrase + 1, "complete duet phrase")
+    _check(seen.has_all([&"offer", &"glide", &"lead", &"twirl", &"sway"]), "full ballroom figures")
+
+
 func _check_finale() -> void:
     await _walk_to(room.to_local(boss._figure.hand_point()).x)
     await _until(func(): return boss.phase == boss.Phase.DUET, "touch hand")
@@ -324,6 +359,19 @@ func _check_finale() -> void:
     await _walk_to(boss._figure.position.x - 76)
     await _walk_to(room.to_local(boss._figure.hand_point()).x)
     await _until(func(): return boss.phase == boss.Phase.DUET, "rejoin")
+    if not boss._duet_step:
+        await _walk_to(boss._keys[boss.goal_key].x)
+    await _until(func(): return boss._duet_turning and boss._figure.duet.hold == 1.0, "take hand")
+    # Walk toward the moving partner. A boundary following her would never
+    # release the player on this side of the key.
+    var direction: float = player.facing
+    await _walk_to(boss._room_player().x + 100 * direction)
+    await _until(func(): return boss.phase == boss.Phase.INVITE, "walk out of hold")
+    _check(boss._duet_keys.is_empty() and boss._return_route.is_empty()
+        and player.motion_action == &"", "cancelled figure released both partners")
+    await _walk_to(boss._figure.position.x - 86 * direction)
+    await _walk_to(room.to_local(boss._figure.hand_point()).x)
+    await _until(func(): return boss.phase == boss.Phase.DUET, "rejoin after walking")
     for phrase in boss.DUET_PHRASES:
         # Approaching the moving hand can already carry us onto the first cue.
         if boss._duet_step:
@@ -331,9 +379,12 @@ func _check_finale() -> void:
         else:
             _check(boss.goal_key in boss._white, "white cue")
             await _walk_to(boss._keys[boss.goal_key].x)
-        await _until(func(): return boss._duet_turning, "half-turn")
-        await _until(func(): return boss._duet_count > phrase, "duet phrase")
+        await _until(func(): return boss._duet_turning, "begin partner steps")
+        await _check_dance_phrase(phrase)
     _check(boss.phase == boss.Phase.BOW and level.progress.get(boss.CLEARED_FLAG), "bow")
+    await _frames(42)
+    _check(boss._pose == boss.Pose.BOW and player.visual.get_node("Knight").animation == &"bow",
+        "both partners bow together")
     await _until(func(): return boss.has_choices(), "crown and choices")
     _check(crowns == 1 and level.progress.get(boss.CROWN_FLAG), "collect once")
     _check(player.health == 5 and is_zero_approx(player.visual.rotation), "peaceful finale")

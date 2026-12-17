@@ -52,12 +52,31 @@ func _draw() -> void:
 func _draw_stairs() -> void:
     var material: Texture2D = preload("res://assets/descent/ground/S3.png")
     const TREAD_DEPTH := 6.0
+    # Draw the cast shadows first so adjacent risers cover each other's shadows.
+    for step in _stairs:
+        var base := Rect2(step.position - Vector2(0, TREAD_DEPTH), step.size)
+        draw_rect(Rect2(base.position + Vector2(-4, 8), base.size), Color("#11080b39"))
+        draw_rect(Rect2(base.position + Vector2(-2, 4), base.size), Color("#10080b64"))
     for step in _stairs:
         var surface := Rect2(step.position - Vector2(0, TREAD_DEPTH), step.size)
-        var offset := posmod(int(step.position.x), material.get_width() - int(step.size.x) + 1)
+        var index := int(step.position.x / 32.0)
+        var offset := posmod(index * 53, material.get_width() - int(step.size.x) + 1)
         var light := smoothstep(0.0, 640.0, step.get_center().x)
         var tint := Color("#8db5b7").lerp(Color("#ffd3a0"), light)
         draw_texture_rect_region(material, surface, Rect2(Vector2(offset, 0), surface.size), tint)
+        var edge := surface.position
+        var width := surface.size.x
+        var rim := Color("#a0eddd68").lerp(Color("#ffba60aa"), light)
+        draw_rect(Rect2(edge, Vector2(width, 1)), rim)
+        draw_rect(Rect2(edge + Vector2(0, 8), Vector2(width, 2)), Color("#180f1266"))
+        for row in range(10, int(surface.size.y)):
+            var shade := smoothstep(10.0, surface.size.y, row)
+            draw_rect(Rect2(edge + Vector2(0, row), Vector2(width, 1)),
+                Color(0.08, 0.035, 0.048, 0.12 + shade * 0.55))
+        if step != _stairs.back():
+            for column in range(8):
+                draw_rect(Rect2(edge + Vector2(width - column - 1, 0), Vector2(1, 10)),
+                    Color(0.09, 0.04, 0.03, 0.54 * (1.0 - column / 8.0)))
 
 
 func _draw_balcony_corbels() -> void:

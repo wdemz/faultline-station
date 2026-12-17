@@ -129,16 +129,10 @@ vec4 pier_water(vec2 p, vec2 screen_uv, vec2 pixel, float front_mask) {
 
 vec3 refracted_backdrop(vec2 uv, vec2 pixel, vec2 bend) {
 	vec2 at = uv + bend * pixel;
-	vec3 blur = texture(backdrop, at).rgb * 4.0;
-	blur += texture(backdrop, at + vec2(3.5, 0.0) * pixel).rgb * 2.0;
-	blur += texture(backdrop, at - vec2(3.5, 0.0) * pixel).rgb * 2.0;
-	blur += texture(backdrop, at + vec2(0.0, 4.5) * pixel).rgb * 2.0;
-	blur += texture(backdrop, at - vec2(0.0, 4.5) * pixel).rgb * 2.0;
-	blur += texture(backdrop, at + vec2(3.5, 3.5) * pixel).rgb;
-	blur += texture(backdrop, at + vec2(-3.5, 3.5) * pixel).rgb;
-	blur += texture(backdrop, at + vec2(3.5, -3.5) * pixel).rgb;
-	blur += texture(backdrop, at - vec2(3.5, 3.5) * pixel).rgb;
-	return blur / 16.0;
+	vec3 stone = texture(backdrop, at).rgb;
+	// Only drag a little colour along the falling water, preserving the arch edges.
+	vec3 trail = texture(backdrop, at - vec2(0.0, 2.0) * pixel).rgb;
+	return mix(stone, trail, 0.18);
 }
 
 vec4 pilgrim_pixel(vec2 at, vec2 sheet_size) {
@@ -195,8 +189,8 @@ vec4 water_curtain(vec2 p, vec2 screen_uv, vec2 pixel) {
 	}
 
 	vec2 bend = round(vec2(
-		2.1 * sin(p.y * 0.054 - flow_time * 3.9 + p.x * 0.026) +
-		0.55 * sin(p.y * 0.19 - flow_time * 6.1),
+		1.1 * sin(p.y * 0.054 - flow_time * 3.9 + p.x * 0.026) +
+		0.34 * sin(p.y * 0.19 - flow_time * 6.1),
 		0.9 * sin(p.x * 0.061 + p.y * 0.022 - flow_time * 3.1)));
 	vec3 behind = refracted_backdrop(screen_uv, pixel, bend);
 	float x = p.x + floor(bend.x * 0.55);
@@ -227,7 +221,7 @@ vec4 water_curtain(vec2 p, vec2 screen_uv, vec2 pixel) {
 	float spray = step(0.81, hash(floor(p.x / 2.0) + 13.0 * floor(p.y / 2.0) + floor(flow_time * 9.0)));
 	spray *= (1.0 - smoothstep(3.0, 17.0, height_above_pool)) * step(1.0, height_above_pool);
 	water = mix(water, glint, 0.76 * crest + 0.5 * spray);
-	return vec4(water, min(1.0, sheet * 0.94 + edge * (0.36 * crest + 0.19 * spray)));
+	return vec4(water, min(1.0, sheet * 0.76 + edge * (0.36 * crest + 0.19 * spray)));
 }
 
 float tread_span(float x, vec4 tread) {

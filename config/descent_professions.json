@@ -13,6 +13,31 @@
     },
     "soul_walker": {
       "name": "灵魂行者"
+    },
+    "threshold_knight": {
+      "name": "彼岸骑士",
+      "avatar": "knight",
+      "tuning": {
+        "attack_time": 0.45,
+        "attack_reach": 136,
+        "attack_height": 68,
+        "attack_offset_y": -18,
+        "attack_hit_at": 0.52
+      }
+    },
+    "threshold_walker": {
+      "name": "彼岸行者",
+      "avatar": "soul_walker",
+      "tuning": {
+        "attack_reach": 136
+      }
+    }
+  },
+  "recipes": {
+    "infirmary_butterfly": {
+      "essence": "蝶魂",
+      "result": {"knight": "threshold_knight", "soul_walker": "threshold_walker"},
+      "description": "扩大普通斩击的触及范围。"
     }
   }
 }

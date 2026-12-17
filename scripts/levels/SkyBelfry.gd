@@ -8,8 +8,7 @@ const GRIP_OFFSET := Vector2(0, 13)
 const CLIMB_SPEED := 142.0
 const LEDGE_HEIGHT := 40.0
 const LANDINGS := [Layout.BELFRY_CP_WEST, Layout.BELFRY_CP_EAST, Layout.BELFRY_CP_TOWER]
-const ROPE_PROMPT_HOME := Vector2(306, 590)
-const ROPE_GUIDE_AREA := Rect2(245, 625, 105, 72)
+const Guide := preload("res://scripts/levels/BelfryGuide.gd")
 const TOWER_FLOOR := 465.0
 const BELL_REACH := 86.0
 const BELL_RESTRIKE_DELAY := 0.72
@@ -23,14 +22,15 @@ const BELL_RUNG := "belfry_bell_rung"
 @onready var crows: Array[Node] = $Crows.get_children()
 
 var _vine: Vine
+var _approach_x := 0.0
+var _approach_time := 0.0
 var _vine_regrab_blocked := false
 var _on_rope := false
 var _grip_offset := GRIP_OFFSET
 var _rope_cooldown := 0.0
 var _last_landing := ""
-var _rope_prompt: Label
-var _rope_prompt_held := false
-var _bell_prompt: Label
+var guide: Guide
+var tide := preload("res://scripts/levels/BelfryTide.gd").new()
 var _bell_swing: Tween
 var _previous_interpolation := false
 var _backdrop_center := Vector2.ZERO
@@ -56,20 +56,27 @@ func _ready() -> void:
     if not progress.has("position"):
         player.facing = -1.0
         player.visual.scale.x = player.facing
-    if profession_id == "knight":
+    if _uses_knight_avatar():
         _grip_offset.y = Knight.GRIP_HEIGHT - player.body_half_height()
         # Taller reach must not shorten the jump window at the edge of the west platform.
         rope.minimum_grip_ratio = (Rope.GRIP_START - (_grip_offset.y - GRIP_OFFSET.y)) / Rope.LENGTH
     player.traversal_motion = _traverse
     player.died.connect(_release_traversal)
-    _rope_prompt = _sign("向右跳，按住 W 抓绳", ROPE_PROMPT_HOME, Color("#e2e9e9"))
-    _rope_prompt.hide()
-    _bell_prompt = _sign("J  敲钟", Vector2(bell.position.x, TOWER_FLOOR - 76.0),
-        Color("#fff0c9"))
-    _bell_prompt.hide()
+    guide = Guide.new()
+    add_child(guide)
+    guide.setup(self)
+    add_child(tide)
+    tide.setup(self)
+    player.cloud_step.connect(tide.step)
     player.attack_started.connect(_face_bell)
     player.attack_hit_frame.connect(_ring_bell.unbind(1))
     get_viewport().size_changed.connect(_fit_backdrop)
+    if get_tree().current_scene == self and progress.is_empty():
+        var cover := CanvasLayer.new()
+        cover.name = "Title"
+        cover.layer = 20
+        add_child(cover)
+        cover.add_child(preload("res://scripts/journey/Title.gd").new())
 
 
 func _build_scenery() -> void:
@@ -79,22 +86,11 @@ func _build_scenery() -> void:
 func _process(delta: float) -> void:
     super._process(delta)
     _position_backdrop()
-    var show_prompt: bool = player.attack_left <= 0.0 and not transferring
-    route_label.visible = show_prompt and not nearby_route.is_empty() and _standing_on_floor(TOWER_FLOOR)
-    _bell_prompt.visible = show_prompt and _at_bell() and not route_label.visible
-    var at: Vector2 = player.position
-    var show_guide := _on_rope or ROPE_GUIDE_AREA.has_point(at)
-    if _rope_prompt_held != _on_rope:
-        _rope_prompt_held = _on_rope
-        _rope_prompt.text = "D  向右荡   ·   空格  松手" if _on_rope else "向右跳，按住 W 抓绳"
-        if not _on_rope:
-            _rope_prompt.position = ROPE_PROMPT_HOME - SIGN_SIZE / 2.0
-    if rope.guide_visible != show_guide:
-        _rope_prompt.visible = show_guide
-        rope.guide_visible = show_guide
+    var highlight: bool = _on_rope or (player.position.y < 705 and player.position.y > 520
+        and player.position.x > 215 and player.position.x < 580)
+    if rope.guide_visible != highlight:
+        rope.guide_visible = highlight
         rope.queue_redraw()
-    if _on_rope:
-        _move_prompt(_rope_prompt, at - _grip_offset - Vector2(0, 19))
 
 
 func _standing_on_floor(floor_y: float) -> bool:
@@ -122,6 +118,8 @@ func _ring_bell() -> void:
             return
         _bell_swing.kill()
 
+    guide.chime()
+    tide.ring()
     bell_chime.play()
     for crow: Crow in crows:
         crow.scatter()
@@ -132,10 +130,11 @@ func _ring_bell() -> void:
         _bell_swing.tween_property(bell, "rotation_degrees", direction * angle, 0.34)
     if progress.get(BELL_RUNG) != true:
         progress[BELL_RUNG] = true
+        Soundscape.cue("cloud_song",-11)
         _update_route_prompt()
         var result := save_progress()
-        var message := "靠近钟楼中央，按 W 前往短梯。" if result == OK else "存档写入失败，可在暂停菜单重试。"
-        hud.show_notice("钟声响起，出口已开启", message)
+        if result != OK:
+            journey.tell("存档写入失败，可在暂停菜单重试。")
 
 
 func _fit_backdrop() -> void:
@@ -197,12 +196,8 @@ func _route_unlocked(route: Dictionary) -> bool:
 
 
 func _update_route_prompt() -> void:
-    if _route_unlocked(nearby_route):
-        super._update_route_prompt()
-    else:
-        route_label.text = "J  先敲响铜钟"
-        route_label.reset_size()
-        route_label.show()
+    # The guide presents a single contextual instruction, including the exit.
+    route_label.hide()
 
 
 func _release_traversal() -> void:
@@ -248,7 +243,7 @@ func _traverse(delta: float) -> Traversal:
             player.facing = signf(horizontal)
             player.velocity.x = move_toward(player.velocity.x, horizontal * float(player.tuning["speed"]), delta * 720.0)
         if jump:
-            player.velocity.y = player.tuning["jump_force"]
+            player._apply_jump()
         else:
             player.velocity.y += float(player.tuning["gravity"]) * delta
         player.move_and_slide()
@@ -263,6 +258,13 @@ func _traverse(delta: float) -> Traversal:
 
     if _vine == null and vertical != 0.0 and not _vine_regrab_blocked:
         _vine = _find_vine(vertical)
+        if _vine:
+            # Reserve the successful probe immediately. Close the lateral gap
+            # on the reaching frames, without losing vertical travel or input.
+            _approach_x = player.global_position.x
+            _approach_time = 0.0
+            if player.attack_in_sprite and absf(_approach_x - _vine.global_position.x) > 1.0:
+                player.facing = signf(_vine.global_position.x - _approach_x)
     if _vine == null:
         return Traversal.FREE
     if jump:
@@ -273,10 +275,15 @@ func _traverse(delta: float) -> Traversal:
     var upper := _vine.global_position.y - float(player.body_half_height()) - 1.0
     var lower := upper + _vine.height
     var next_y: float = player.global_position.y + vertical * CLIMB_SPEED * delta
-    player.global_position = Vector2(_vine.global_position.x, clampf(next_y, upper, lower))
+    var grip_x := _vine.global_position.x
+    if player.attack_in_sprite:
+        grip_x = lerpf(_approach_x, grip_x, smoothstep(0.0, Knight.REACH_TIME, _approach_time))
+        _approach_time += delta
+    player.global_position = Vector2(grip_x, clampf(next_y, upper, lower))
     player.motion_progress = 1.0 - (player.global_position.y - upper) / LEDGE_HEIGHT
     player.velocity = Vector2(0, vertical * CLIMB_SPEED)
     if (vertical < 0.0 and next_y <= upper) or (vertical > 0.0 and next_y >= lower):
+        player.global_position.x = _vine.global_position.x
         _vine = null
         player.velocity = Vector2.ZERO
         return Traversal.RELEASE

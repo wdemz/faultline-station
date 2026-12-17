@@ -27,6 +27,11 @@ func _physics_process(delta: float) -> void:
     $Visual.modulate = Color("#ffe1bc") if flash_left > 0.0 else Color.WHITE
     $Visual.scale.x = direction
     for player in $Contact.get_overlapping_bodies():
+        if player.try_guard(global_position.x):
+            # Turn away instead of passing through a held guard and
+            # delivering an unavoidable hit from the other side.
+            direction = player.facing
+            continue
         player.take_damage(int(tuning["contact_damage"]), global_position.x)
 
 ## Apply a hit once and broadcast defeat before freeing the entity.

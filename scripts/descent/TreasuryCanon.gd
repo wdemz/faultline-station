@@ -38,6 +38,16 @@ const LINES := [
 const ROSE := Color("#ff8878")
 const ANSWER_NOTES := [14, 22, 21, 19, 14, 7]
 const NOTE_SPEED := 238.0
+# Black-key offsets from the central landing, one step per eighth note.
+# Bars 7–15 answer the first crossing from the right, then weave both lines.
+const VARIATION_PATHS := [
+    [-3, -2,  0,  1,  0, -2, -1,  0,  2,  3,  2,  1, -1, -2, -1,  0],
+    [ 2,  3,  2,  0, -1, -3, -2,  0,  1,  2,  0, -1, -2, -1,  1,  0],
+    [-2,  0,  1, -1, -3, -2,  0,  2,  3,  1, -1, -2,  0,  2,  1,  0],
+]
+const SWEEP_DAMAGE := 0.06
+const REMINDER_DAMAGE := 0.05
+const NOTE_DAMAGE := 0.04
 const AUDIO_VOICES := 24
 const HAND_REACH := 0.5 * PIXELS_PER_METER
 const CLEARED_FLAG := "treasury_canon_completed"
@@ -74,6 +84,7 @@ var _floor: float
 var _score: Dictionary[int, int] = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _figure := Ballerina.new()
+var _foot_shadow := Node2D.new()
 var _feedback_tone: AudioStreamWAV
 var _note_projectiles: Array[Note] = []
 
@@ -153,9 +164,7 @@ func configure(keys: PackedVector2Array, black: Array[int], white: Array[int],
     _progress = progress
     for note in Score.lead_notes():
         _score[note.x] = note.y
-    var center := _black.find(_nearest_key(_black, _pedestal.x))
-    for offset in [-3, -2, 0, 1, 0, -2, -1, 0, 2, 3, 2, 1, -1, -2, -1, 0]:
-        _melody_steps.append(_black[clampi(center + int(offset), 0, _black.size() - 1)])
+    _plan_variation(0)
     _correct_white = _nearest_key(_white, _pedestal.x)
     for _index in AUDIO_VOICES:
         var voice := AudioStreamPlayer.new()
@@ -164,6 +173,10 @@ func configure(keys: PackedVector2Array, black: Array[int], white: Array[int],
     _feedback_tone = _make_gear_click()
     _figure.position = _pedestal
     _figure.scale = Vector2.ONE * DANCER_SCALE
+    _foot_shadow.z_index = -4
+    _foot_shadow.scale.y = 0.19
+    _foot_shadow.draw.connect(_draw_foot_shadow)
+    add_child(_foot_shadow)
     add_child(_figure)
     _figure.animate(Pose.REST, 1.0, 0.0, false, 0.0)
     _player.attack_hit_frame.connect(_on_player_attack)
@@ -312,7 +325,7 @@ func _on_tick(tick: int) -> void:
         Phase.VARIATION:
             _variation_tick(local)
             if phase == Phase.VARIATION:
-                _play_score(VARIATION_START + local % (3 * (PHRASE + SPOTLIGHT)))
+                _play_score(VARIATION_START + local % (VARIATION_PATHS.size() * (PHRASE + SPOTLIGHT)))
         Phase.YIELDED, Phase.DIALOGUE:
             if local % BEAT == 0 and absf(_room_player().x - _figure.position.x) > 24.0:
                 _face_player()
@@ -404,6 +417,7 @@ func _exchange_tick(local: int) -> void:
     # Both finish with the same bright pickup two ticks before impact.
     if local == 0 or local == 3 * BEAT:
         var slow := local == 0
+        _figure.return_cut = not slow
         _face_player()
         var distance := absf(_room_player().x - _figure.position.x)
         var reach := clampf(distance + (76.0 if slow else 48.0), 68.0, 186.0)
@@ -423,6 +437,8 @@ func _exchange_tick(local: int) -> void:
         _move(_sweep_target, HALF_SECONDS, 2.0)
         _play_voice(_sounds[14], -10.0, 0.5)
     elif local == 2 * BEAT + HALF:
+        # Rebound in place to keep the second pickup and its line of aim fixed.
+        _move(_sweep_target, HALF_SECONDS, 10.0)
         _set_pose(Pose.RECOVER, HALF_SECONDS)
     elif local == 4 * BEAT + HALF:
         _set_pose(Pose.TURN, HALF_SECONDS)
@@ -434,7 +450,7 @@ func _sweep_edge() -> Vector2:
 
 func _update_ribbon(delta: float) -> void:
     _glint_left = maxf(0.0, _glint_left - delta)
-    if _pose not in [Pose.SWEEP, Pose.TURN, Pose.DUET, Pose.HIGH, Pose.LOW]:
+    if _pose not in [Pose.SWEEP, Pose.TURN, Pose.DUET, Pose.HIGH, Pose.LOW, Pose.JETE, Pose.PIVOT]:
         return
     var color := ROSE if _pose == Pose.SWEEP else GOLD
     if _glint_left <= 0.0 or _ribbon_color != color:
@@ -460,8 +476,14 @@ func _update_sweep() -> void:
     _sweep_hit = true
     if _player.motion_action == &"dash" or _player.immunity_left > 0.0:
         return
-    _player.take_reminder_damage(0.05)
-    _player.cue_action(&"hurt", 0.14)
+    if _player.try_guard(_figure.global_position.x):
+        if _player.perfect_guard:
+            _lower_gear()
+        else:
+            _play_voice(_feedback_tone, -14.0, 1.25)
+        return
+    _player.take_reminder_damage(SWEEP_DAMAGE)
+    _player.cue_action(&"hurt", 0.14, _figure.global_position.x)
     _play_voice(_feedback_tone, -14.0, 0.65)
 
 
@@ -471,6 +493,11 @@ func _try_counter(slash: Rect2) -> bool:
         return false
     if not slash.grow(7.0).has_point(to_global(_sweep_edge())):
         return false
+    _lower_gear()
+    return true
+
+
+func _lower_gear() -> void:
     # Catch the ribbon on the contact frame. She gives up the return cut and
     # lowers the gear for a grounded riposte until the normal window closes.
     _parried = true
@@ -484,7 +511,6 @@ func _try_counter(slash: Rect2) -> bool:
     _set_pose(Pose.SPOTLIGHT, _core_until - _elapsed)
     _play_voice(_sounds[22], -12.0)
     _play_voice(_sounds[26], -12.0)
-    return true
 
 
 func _prepare_correction() -> void:
@@ -560,8 +586,8 @@ func _reminder_kick() -> void:
     _set_pose(Pose.POINT, 2.0 * lift_time)
     if _player_key != dipped_key:
         return
-    _player.take_reminder_damage(0.04)
-    _player.cue_action(&"hurt", 0.14)
+    _player.take_reminder_damage(REMINDER_DAMAGE)
+    _player.cue_action(&"hurt", 0.14, _figure.global_position.x)
     # PlayerController applies gravity before the first movement sample.
     _player.velocity.y = -gravity * (lift_time + 0.5 / Engine.physics_ticks_per_second)
     _move(aside, lift_time, 0.0, lift_time)
@@ -576,6 +602,13 @@ func _enter_variation(tick: int) -> void:
     _approach.clear()
     _reminder_key = -1
     _clear_hazards()
+
+
+func _plan_variation(index: int) -> void:
+    var center := _black.find(_nearest_key(_black, _pedestal.x))
+    _melody_steps.clear()
+    for offset: int in VARIATION_PATHS[index % VARIATION_PATHS.size()]:
+        _melody_steps.append(_black[clampi(center + offset, 0, _black.size() - 1)])
 
 
 func _variation_tick(local: int) -> void:
@@ -593,6 +626,8 @@ func _variation_tick(local: int) -> void:
         _wave_hit = false
         _core_until = -1.0
         safe_keys.clear()
+        _plan_variation(local / cycle)
+        _facing = 1.0 if _keys[_melody_steps[0]].x >= _figure.position.x else -1.0
         _set_pose(Pose.HOP, HALF_SECONDS)
         _move(_keys[_melody_steps[0]], HALF_SECONDS, 28.0)
     if step_tick > 0 and step_tick <= PHRASE and step_tick % HALF == 0:
@@ -634,12 +669,17 @@ func _melody_step(step: int) -> void:
             if absf(gap) < 58.0:
                 next.x += (1.0 if gap >= 0.0 else -1.0) * minf(38.0, 58.0 - absf(gap))
         _facing = 1.0 if next.x >= _keys[key].x else -1.0
-        # A high crossing, a pair of glissades, then a suspended turn on
-        # each change of direction. Feet still play all sixteen eighth notes.
+        # Land each step on the score, regardless of the distance travelled.
         var reversing := (next.x - end_x) * (end_x - start_x) < 0.0
-        var wide := absf(next.x - end_x) > 105.0
-        _set_pose(Pose.TURN if reversing else (Pose.HIGH if high else Pose.LOW), HALF_SECONDS)
-        _move(next, HALF_SECONDS, 28.0 if wide else (15.0 if reversing else 4.0))
+        if reversing:
+            _set_pose(Pose.PIVOT, HALF_SECONDS)
+            _move(next, HALF_SECONDS, 17.0)
+        elif absf(next.x - end_x) > 105.0:
+            _set_pose(Pose.JETE, HALF_SECONDS)
+            _move(next, HALF_SECONDS, 34.0)
+        else:
+            _set_pose(Pose.HIGH if high else Pose.LOW, HALF_SECONDS)
+            _move(next, HALF_SECONDS, 4.0)
 
 
 func core_remaining() -> int:
@@ -731,9 +771,12 @@ func _track_invitation() -> void:
     if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash"):
         _invite_accepted = false
         return
-    var closest := hand.clamp(player_at - body, player_at + body)
-    if hand.distance_to(closest) <= HAND_REACH:
+    # The knight's open palm is well above the small platforming collider.
+    var reach := body + Vector2(0, 26) if _player.attack_in_sprite else body
+    var closest := hand.clamp(player_at - reach, player_at + body)
+    if _player.is_on_floor() and hand.distance_to(closest) <= HAND_REACH:
         if not _invite_accepted:
+            _face_partner()
             _player.cue_action(&"interact", HALF_SECONDS)
         _invite_accepted = true
     elif absf(hand.x - player_at.x) > 72.0:
@@ -751,10 +794,10 @@ func _enter_duet(tick: int) -> void:
 func _track_duet_keys() -> void:
     if _duet_cancelled:
         return
-    var anchor := _figure.position.x
+    # Once the pair moves together, measure a walk-away from the landing
+    # key. The dancer follows the glove and cannot serve as a fixed boundary.
+    var anchor := _keys[_duet_keys.back()].x if _duet_step else _figure.position.x
     var target := _keys[goal_key].x if goal_key >= 0 else anchor
-    if _duet_step:
-        target = _keys[_duet_keys.back()].x
     var x := _room_player().x
     var off_path := x < minf(anchor, target) - 72.0 or x > maxf(anchor, target) + 72.0
     if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash") or off_path:
@@ -785,21 +828,19 @@ func _track_duet_keys() -> void:
 func _duet_tick(tick: int, local: int) -> void:
     if _duet_cancelled:
         return
-    # A late landing gets its whole turn, even across a phrase boundary.
+    # Join on an eighth note. The player retains control of the landing key.
     if _turn_queued and local % HALF == 0:
         _turn_queued = false
         _duet_turning = true
-        var key: int = _duet_keys.back()
         _return_route.push_front(_figure.position)
         _face_player()
-        var target := _keys[key] - Vector2(_facing * 38.0, 0)
-        _move(target, Score.BEAT_SECONDS, 3.0)
-        _set_pose(Pose.DUET, Score.BEAT_SECONDS)
-        _player.cue_action(&"dance", Score.BEAT_SECONDS)
+        _set_pose(Pose.DUET, maxi(BEAT, PHRASE - local) * Score.TICK_SECONDS)
+        _figure.duet.begin(_pose_duration, _duet_count)
     if local >= PHRASE:
         if _duet_step:
-            if _duet_count + 1 == _duet_length and _duet_turning and _elapsed < _pose_started + _pose_duration:
+            if _duet_turning and _elapsed < _pose_started + _pose_duration:
                 return
+            _duet_turning = false
             _duet_count += 1
             if _duet_count >= _duet_length:
                 _start_bow(tick)
@@ -813,19 +854,30 @@ func _duet_tick(tick: int, local: int) -> void:
         goal_key = _nearest_key(_white, _room_player().x, [_player_key] + recent)
     if goal_key >= 0 and not _duet_turning and (local == 0 or _pose != Pose.INVITE):
         _point_to_goal()
-    if _duet_step and not _duet_turning:
-        # Answer an early landing instead of standing still for the rest of
-        # the phrase. The invitation and the next key stay on the downbeat.
-        if local == 3 * BEAT:
-            _set_pose(Pose.HIGH if _duet_count % 2 == 0 else Pose.LOW, 2.0 * Score.BEAT_SECONDS)
-        elif local == 5 * BEAT:
-            _set_pose(Pose.TURN, 2.0 * Score.BEAT_SECONDS)
-            _move(_figure.position, 2.0 * Score.BEAT_SECONDS, 12.0)
-            _player.cue_action(&"dance", 2.0 * Score.BEAT_SECONDS)
-        elif local == 7 * BEAT:
-            _set_pose(Pose.BOW, Score.BEAT_SECONDS)
     var score_start := FULL_SCORE - _duet_length * PHRASE
     _play_score(score_start + _duet_count * PHRASE + local, -14.0)
+
+
+func _face_partner() -> void:
+    if _player.attack_left == 0.0:
+        _player.facing = -_facing
+        _player.visual.scale.x = _player.facing
+
+
+func _dance_together(progress: float) -> void:
+    var dance := _figure.duet
+    dance.sample(progress)
+    var arrive := smoothstep(0.0, minf(_pose_duration * 0.45, HALF_SECONDS), _elapsed - _pose_started)
+    var partner := _room_player()
+    _figure.position.x = lerpf(_return_route.front().x, partner.x - _facing * dance.spacing(), arrive)
+    _face_partner()
+    if not _player.attack_in_sprite or _player.attack_left > 0.0:
+        dance.hold = 0.0
+        return
+    _player.motion_action = dance.clip
+    _player.motion_progress = dance.amount
+    var offset := dance.glove_offset() + Vector2.DOWN * _player.body_half_height()
+    dance.glove = _player.visual.to_global(offset)
 
 
 func _point_to_goal() -> void:
@@ -841,12 +893,13 @@ func _start_bow(tick: int) -> void:
     _return_route.append(_pedestal)
     goal_key = -1
     _face_player()
-    _set_pose(Pose.BOW, Score.BEAT_SECONDS)
-    _player.cue_action(&"bow", Score.BEAT_SECONDS)
+    _face_partner()
+    _set_pose(Pose.BOW, 2.0 * Score.BEAT_SECONDS)
+    _player.cue_action(&"bow", _pose_duration)
 
 
 func _bow_tick(tick: int, local: int) -> void:
-    if local < BEAT or (local - BEAT) % HALF != 0:
+    if local < 2 * BEAT or local % HALF != 0:
         return
     if not _return_route.is_empty():
         var next: Vector2 = _return_route.pop_front()
@@ -905,14 +958,10 @@ func _update_motion(delta: float) -> void:
         _update_guidance()
     _feedback_left = maxf(0.0, _feedback_left - delta)
     var pose_progress := clampf((_elapsed - _pose_started) / _pose_duration, 0.0, 1.0)
-    if pose_progress >= 1.0 and _pose in [Pose.SIDE, Pose.POINT, Pose.DUET]:
-        if _pose == Pose.DUET:
-            _facing *= -1.0
-            if _player.attack_left == 0.0:
-                _player.facing *= -1.0
-                _player.visual.scale.x = _player.facing
+    if _pose == Pose.DUET:
+        _dance_together(pose_progress)
+    elif pose_progress >= 1.0 and _pose in [Pose.SIDE, Pose.POINT]:
         _pose = Pose.REST
-        _duet_turning = false
     _figure.animate(_pose, _facing, pose_progress, _core_open(), _feedback_left / 0.2, delta)
     # The knight turns and bows in its own frames. Scaling the whole visual
     # through zero made it vanish at the half-beat and displaced its boots.
@@ -969,12 +1018,15 @@ func _update_notes(delta: float) -> void:
             previous - previous_body, note.at - player_at)
         if absf(contact.x) <= half_size.x and absf(contact.y) <= half_size.y:
             _note_projectiles.remove_at(index)
+            if _player.try_guard(to_global(previous).x):
+                _play_voice(_sounds[26], -16.0)
+                continue
             if _elapsed - _last_graze < HALF_SECONDS:
                 continue
             _last_graze = _elapsed
             _wave_hit = true
-            _player.take_reminder_damage(0.03)
-            _player.cue_action(&"hurt", 0.14)
+            _player.take_reminder_damage(NOTE_DAMAGE)
+            _player.cue_action(&"hurt", 0.14, to_global(previous).x)
             _feedback_left = 0.2
             _play_voice(_sounds.back(), -22.0)
 
@@ -1062,7 +1114,7 @@ func _on_player_attack(slash: Rect2) -> void:
         return
     var high_enough := _pose == Pose.SPOTLIGHT or _room_player().y + _player.body_half_height() < _floor - 4.0
     if _core_open() and high_enough and slash.grow(12.0).has_point(_figure.core_point()):
-        _core_damage = mini(_core_damage + int(_player.tuning["attack_damage"]),
+        _core_damage = mini(_core_damage + _player.attack_damage(),
             INTRO_CORE if phase == Phase.INTRO else VARIATION_CORE)
         if phase == Phase.VARIATION and _core_damage == VARIATION_CORE:
             _yield_stage()
@@ -1154,12 +1206,16 @@ func status_text() -> String:
                     return "空格跳起  ·  升到金色齿轮旁时按 J"
                 return "面向金色齿轮  ·  同时按空格 + J 跳斩"
             if _pose == Pose.WINDUP:
+                if _player.attack_in_sprite and _pose_duration > Score.BEAT_SECONDS:
+                    return "慢刀  ·  红光收拢时跳起，或面向舞者按 L 格挡"
                 if _pose_duration > Score.BEAT_SECONDS:
                     return "慢刀  ·  等红光收拢，再按空格跳"
                 if AbilityManager.has_ability("dash"):
                     return "快刀  ·  空格跳起，或按 K 冲过"
                 return "快刀  ·  红光一闪就跳"
             if _pose == Pose.SWEEP:
+                if _player.attack_in_sprite:
+                    return "空格跳过低扫  ·  临近时按 L 弹反"
                 return "空格  跳过低扫"
             if _pose == Pose.RECOVER:
                 return "还有一刀"
@@ -1176,6 +1232,8 @@ func status_text() -> String:
             return "红光收拢时起跳  ·  也可提前挥剑迎击"
         Phase.VARIATION:
             if _core_open():
+                if _player.attack_in_sprite:
+                    return "核心落下  ·  U 五连击  ·  按住 I 蓄力，松开重斩"
                 return "核心落下  ·  靠近并面向她，按 J 连击"
             if _player_key in _black:
                 return "A / D  离开黑键  ·  白键能避开音符"
@@ -1255,9 +1313,17 @@ func _draw_core_flash() -> void:
         draw_circle(tip + ray * 3.0, 1.6, Color(GOLD, strength))
 
 
+func _draw_foot_shadow() -> void:
+    for radius in [13.0, 10.0, 7.0, 4.0]:
+        _foot_shadow.draw_circle(Vector2.ZERO, radius, Color(0.04, 0.08, 0.12, 0.25))
+
+
 func _draw() -> void:
     if not visible:
         return
+    var height := maxf(_floor - _figure.position.y, 0.0)
+    _foot_shadow.position = Vector2(_figure.position.x, _floor + 0.8)
+    _foot_shadow.modulate.a = 1.0 - smoothstep(0.0, 54.0, height)
     _draw_sweep()
     if _core_flash_left > 0.0:
         _draw_core_flash()

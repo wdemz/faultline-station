@@ -74,6 +74,7 @@ func _attack() -> void:
 
 func _run() -> void:
     root.get_node("SaveSystem").set_script(MemorySave)
+    await _short_stair()
     await _workshop()
     await _hall()
     await _church()
@@ -81,6 +82,31 @@ func _run() -> void:
     await _shafts_and_cellar()
     await _theatre()
     quit(1 if failed else 0)
+
+
+func _short_stair() -> void:
+    for section in ["S3", "return"]:
+        await _enter(section)
+        var view: ShaderMaterial = level._scenery._stair_view
+        var lower: Vector2 = view.get_shader_parameter("well_shift")
+        var center: Vector2 = player.camera.get_screen_center_position()
+        Input.action_press("jump")
+        await physics_frame
+        Input.action_release("jump")
+        var jumped := false
+        for frame in 44:
+            await physics_frame
+            jumped = jumped or not player.is_grounded()
+            _check(player.camera.get_screen_center_position() == center, "keep the camera still during a jump")
+            _check(view.get_shader_parameter("well_shift") == lower, "keep the bridge still through landing")
+        _check(jumped and player.is_grounded(), "complete a jump on the lower landing")
+        Input.action_press("move_right")
+        await _frames(120)
+        Input.action_release("move_right")
+        var upper: Vector2 = view.get_shader_parameter("well_shift")
+        _check(upper.x > lower.x and upper.y < lower.y, "keep parallax while climbing")
+        _check(player.camera.get_screen_center_position() == center, "keep the short stair in frame")
+    print("PASS  short stair jump and climb in S3 and return")
 
 
 func _workshop() -> void:
@@ -109,16 +135,33 @@ func _workshop() -> void:
     level.get_node("PauseMenu")._close()
     await _frames(16)
     _check(level.progress.get("workshop_glass_broken") == true, "glass impact")
+    _check(knight.animation == &"hammer" and knight.frame_coords.x >= 11, "impact on hammer stroke")
     _check(level._snapshot().position[1] == Layout.FLOOR - player.body_half_height(), "save on safe ground")
     await _frames(24)
     _check(player.is_on_floor() and not level._workshop.is_striking, "return to floor")
+    _check(cue != &"vault", "hammer return should not start a vault")
+    for direction in [-1, 1]:
+        for height in [0, 24, 54]:
+            player.facing = direction
+            var origin: Vector2 = player.position - Vector2(0, height)
+            for point in [Vector3(0.3, 21, -49), Vector3(0.4, 14, -30), Vector3(0.5, 4, -13)]:
+                level._vault_to_sill(point.x, origin)
+                var palm: Vector2 = player.position + Vector2(direction * point.y, player.body_half_height() + point.z)
+                _check(palm.distance_to(Layout.WORKSHOP_WINDOW) < 0.1, "vault palm missed sill")
+    await _stand(Layout.WORKSHOP_WINDOW.x - 34)
     await _attack()
     _check(player.attack_left > 0.0, "normal attacks resume")
     _use()
     _check(level.transferring and cue == &"vault" and player.attack_left == 0.0, "vault cancels attack")
     await _frames(4)
     _check(knight.animation == &"vault", "vault animation")
-    await _frames(46)
+    await _frames(16)
+    _check(knight.animation == &"vault" and knight.frame_coords.x >= 12, "room cut before clearing sill")
+    await scene_changed
+    _bind()
+    await _frames(4)
+    _check(knight.animation == &"vault" and knight.frame_coords.x >= 17, "indoor vault landing")
+    await _frames(14)
     _check(current_scene.section == Layout.CLINIC, "vault enters clinic")
     print("PASS  hammer pickup, strike, safe save, vault into clinic")
 
@@ -166,6 +209,11 @@ func _church() -> void:
     var sprite = puzzle._wall._climber
     _check(sprite.texture == knight.texture and knight.ROWS[sprite.frame_coords.y] == &"traverse",
         "same knight in wall view")
+    for direction in [-1.0, 1.0]:
+        puzzle._wall.move_climber(direction, 0.18)
+        _check(sprite.scale.x == direction and sprite.frame_coords.x > 0, "lead hand follows wall direction")
+        puzzle._wall.move_climber(0.0, 0.02)
+        _check(sprite.frame_coords.x == 0, "hang while stopped")
     _use()
     await _frames(5)
     _check(knight.ROWS[sprite.frame_coords.y] == &"lever", "lever pull")
@@ -258,7 +306,17 @@ func _theatre() -> void:
     await _enter("bridge_gate")
     await _stand(level.data.routes[0].x)
     _use()
-    _check(cue == &"interact" and not level.finished, "inspect before ending")
+    _check(cue == &"interact" and not level.finished, "open the gate")
     await _frames(30)
-    _check(level.finished, "bridge ending")
-    print("PASS  theatre curtain and bridge ending")
+    _bind()
+    _check(level.section == "B2" and level.data.routes.size() == 3, "three choices on bridge")
+    await _stand(level.data.routes[2].x)
+    _use()
+    await _frames(30)
+    _bind()
+    _check(level.section == "E3", "sword ending scene")
+    await _stand(level.data.routes[0].x)
+    _use()
+    await _frames(30)
+    _check(level.finished and paused, "confirm bridge ending")
+    print("PASS  theatre curtain, bridge choices and sword ending")

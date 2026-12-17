@@ -2,6 +2,9 @@ config_version=5
 
 [application]
 config/name="Faultline Station"
+config/icon="res://assets/descent/journey/bell.svg"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.043, 0.07, 0.13, 1)
 run/main_scene="res://scenes/levels/SkyBelfry.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
@@ -10,6 +13,7 @@ EventBus="*res://scripts/systems/EventBus.gd"
 AbilityManager="*res://scripts/systems/AbilityManager.gd"
 SaveSystem="*res://scripts/systems/SaveSystem.gd"
 LevelManager="*res://scripts/systems/LevelManager.gd"
+Soundscape="*res://scripts/systems/Soundscape.gd"
 
 [display]
 window/size/viewport_width=640

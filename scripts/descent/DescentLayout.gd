@@ -57,6 +57,7 @@ const TREASURY_ARCH_X := TREASURY_START_X + 555
 const ARCADE_ENTRANCE_X := TREASURY_START_X - PASSAGE_WIDTH / 2
 const ARCADE_CAMERA_RIGHT := TREASURY_START_X + 128
 const TREASURY_DOOR_X := TREASURY_START_X + TREASURY_WIDTH
+const INFIRMARY_START := 3 * ROOM_STRIDE + TREASURY_EXTRA_WIDTH
 const THEATRE_THRESHOLD_X := ROOM_STRIDE
 const THEATRE_HALL_RIGHT_X := THEATRE_THRESHOLD_X + ROOM_WIDTH
 const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
@@ -122,10 +123,10 @@ const CHAPTER := {
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
 const ROOMS := [BELFRY, "S3", HEAVEN_HALL, "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
-    WORKSHOP, CLINIC, "return", "bridge_gate"]
+    WORKSHOP, CLINIC, "return", "bridge_gate", "B2", "E1", "E2", "E3"]
 
 
-static func build(key: String, entry: String) -> Dictionary:
+static func build(key: String, entry: String, _profession_id := "knight") -> Dictionary:
     var row: Array = CHAPTER.get(key, [])
     var art: Array = row if not row.is_empty() else [key if key != "return" else "S3"]
     var realm := key if not row.is_empty() else "bridge"
@@ -157,9 +158,7 @@ static func build(key: String, entry: String) -> Dictionary:
             # The sealed gate is solid ground so the wall-climb ability cannot scale it.
             ground = [_rect(0, FLOOR, 848, 32), _rect(608, 0, 48, FLOOR)]
             checkpoints = [_checkpoint("桥外石阶", 164, FLOOR)]
-            routes = [_gate(558, FLOOR, "", "", "W  查看桥门", 86.0)]
-            ending = "序章完"
-            ending_message = "门缝里透出天光。你停在化神桥外。"
+            routes = [_gate(558, FLOOR, "B2", "", "W  用黎明罗盘开启桥门", 86.0)]
         "S3", "return":
             width = ROOM_WIDTH
             realm = "mortal"
@@ -178,9 +177,6 @@ static func build(key: String, entry: String) -> Dictionary:
             checkpoints = [_checkpoint(BELFRY_CP_WEST, 202, 680),
                 _checkpoint(BELFRY_CP_EAST, 638, 680), _checkpoint(BELFRY_CP_TOWER, 653, 465)]
             routes = [_gate(586, 465, "S3", "", "W  经钟楼前往短梯", 61.0)]
-            signs = [_label(331, 800, "A / D 移动   连按空格续跳   J 攻击"),
-                _label(198, 809, "W / S  攀爬藤蔓"), _label(853, 819, "←  向左找藤蔓"),
-                _label(747, 632, "W / S  攀爬藤蔓")]
         HEAVEN_HALL:
             realm = "heaven"
             material = realm
@@ -190,13 +186,11 @@ static func build(key: String, entry: String) -> Dictionary:
             var exit := _gate(HEAVEN_HALL_DOOR_X, HEAVEN_HALL_FLOOR, "heaven", "", "W  前往教堂")
             exit["reach"] = 20.0
             routes = [exit]
-            signs = [_label(211, 221, "前往教堂  →"), _label(164, 318, "W 上台阶 · S 下台阶")]
         "heaven":
             left_bound = ROOM_WIDTH
             items = [_item("double_jump", 1655, 259)]
-            checkpoints = [_checkpoint("白石医室", 2382, FLOOR), _checkpoint("玫瑰窗", 814, FLOOR)]
-            routes = [_gate(2472, FLOOR, "S1", "", "W  下行竖井", 46.0)]
-            signs = [_label(2290, 166, "下行竖井  →")]
+            checkpoints = [_checkpoint("玫瑰窗", 814, FLOOR)]
+            routes = [_gate(3 * ROOM_WIDTH + 265, FLOOR, "S1", "", "W  下行竖井", 46.0)]
             ground = [_rect(left_bound, FLOOR, PASSAGE_WIDTH, FOUNDATION_DEPTH)]
             passages = [{"id": HEAVEN_CLOISTER, "x": left_bound, "floor": FLOOR}]
         "mortal":
@@ -210,8 +204,8 @@ static func build(key: String, entry: String) -> Dictionary:
             spawn.x = (BACKSTAGE_RIGHT_X - CURTAIN_ARRIVAL_OFFSET if entry == "right"
                 else BACKSTAGE_LEFT_X + CURTAIN_ARRIVAL_OFFSET)
             routes = [
-                _curtain(BACKSTAGE_LEFT_X, -1, "mortal", "backstage_left", "W  返回剧院"),
-                _curtain(BACKSTAGE_RIGHT_X, 1, WORKSHOP, "", "W  前往钟表工坊"),
+                _walk_exit(BACKSTAGE_LEFT_X, -1, "mortal", "backstage_left", "W  返回剧院"),
+                _walk_exit(BACKSTAGE_RIGHT_X, 1, WORKSHOP, "", "W  前往钟表工坊"),
             ]
         WORKSHOP:
             art = ["07"]
@@ -224,14 +218,14 @@ static func build(key: String, entry: String) -> Dictionary:
             items = [_item("dash", 423, 263)]
             var exit := _gate(int(WORKSHOP_WINDOW.x), FLOOR, CLINIC, "", "W  翻过破窗进入诊所", 88.0)
             exit["requires_glass_broken"] = true
-            routes = [_gate(40, FLOOR, THEATRE_BACKSTAGE, "right", "W  返回后台"), exit]
+            routes = [_walk_exit(22, -1, THEATRE_BACKSTAGE, "right", "← 沿侧道返回后台"), exit]
         CLINIC:
             art = ["08"]
             realm = "mortal"
             material = realm
             ground = [_rect(0, FLOOR, ROOM_WIDTH, FOUNDATION_DEPTH)]
             routes = [_gate(154, FLOOR, "S2", "", "W  下行竖井", 58.0),
-                _gate(40, FLOOR, WORKSHOP, "clinic", "W  返回钟表工坊")]
+                _walk_exit(22, -1, WORKSHOP, "clinic", "← 沿侧道返回钟表工坊")]
         "abyss":
             spawn.x = 2320
             width = ABYSS_ROOM_END
@@ -268,10 +262,14 @@ static func build(key: String, entry: String) -> Dictionary:
         "B2":
             width = WIDE_WIDTH
             ground = [_rect(0, FLOOR, 848, 48)]
-            routes = [_gate(226, FLOOR, "E1", "", "W 王座"),
-                _gate(420, FLOOR, "E2", "", "W 镜"),
-                _gate(614, FLOOR, "E3", "", "W 剑")]
-            signs = [_label(226, 69, "王座"), _label(420, 69, "镜"), _label(614, 69, "剑")]
+            # The three illuminated panels occupy one arch in the bridge painting.
+            for i in 3:
+                var x := 334 + 86 * i
+                var title: String = ["王座", "镜", "剑"][i]
+                var door := _gate(x, FLOOR, "E%d" % (i+1), "", "W  " + title, 116.0)
+                door["reach"] = 41.0
+                routes.append(door)
+                signs.append(_label(x, 103, title))
             if entry == "return":
                 spawn.x = 420
         "E1", "E2", "E3":
@@ -283,7 +281,11 @@ static func build(key: String, entry: String) -> Dictionary:
                 ground = [_rect(192, FLOOR, 464, 16)]
                 spawn.x = 239
             ending = NAMES[key]
-            ending_message = "你已作出选择。"
+            ending_message = {
+                "E1":"你坐上王座，听见了每一扇窗后的祈愿。",
+                "E2":"镜中的人先走了一步。你随他踏入没有边界的夜。",
+                "E3":"你用剑斩断了桥。此后，再无人替众生作答。",
+            }[key]
             routes = [_gate(420, FLOOR, "", "", "W 确认结局"),
                 _gate(249 if key == "E3" else 75, FLOOR, "B2", "return", "W 返回三扇门")]
     if not row.is_empty():
@@ -313,6 +315,7 @@ static func build(key: String, entry: String) -> Dictionary:
             stairs["floor"] = CELLAR_FLOOR
             routes.append(stairs)
     if key == "heaven":
+        checkpoints.append(_checkpoint("白石医室", INFIRMARY_START - 92, FLOOR))
         spawn.x = HEAVEN_CLOISTER_DOOR_X + 64
         if entry == CHURCH_LIFT_ENTRY:
             spawn = CHURCH_LIFT_FEET - Vector2(0, CHECKPOINT_HEIGHT)
@@ -336,7 +339,7 @@ static func build(key: String, entry: String) -> Dictionary:
         main_curtain["theatre_curtain"] = true
         main_curtain["reach"] = 46.0
         routes.append(main_curtain)
-        var stage_route := _curtain(THEATRE_STAGE_CURTAIN_X, 1, THEATRE_BACKSTAGE, "left", "W  从幕侧进入后台")
+        var stage_route := _walk_exit(THEATRE_STAGE_CURTAIN_X, 1, THEATRE_BACKSTAGE, "left", "W  从幕侧进入后台")
         stage_route["prompt_height"] = 110.0
         stage_route["reach"] = 28.0
         routes.append(stage_route)
@@ -418,7 +421,7 @@ static func _passage_door(x: int, arrival: Vector2i, section: String, hint: Stri
     return route
 
 
-static func _curtain(x: int, direction: int, target: String, entry: String, hint: String) -> Dictionary:
+static func _walk_exit(x: int, direction: int, target: String, entry: String, hint: String) -> Dictionary:
     var route := _gate(x, FLOOR, target, entry, hint, 68.0)
     route["walk_direction"] = direction
     return route

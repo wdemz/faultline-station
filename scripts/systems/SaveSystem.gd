@@ -40,6 +40,10 @@ func continue_game() -> Error:
     var level_id: Variant = progress.get("level")
     if level_id is not String:
         return ERR_FILE_CORRUPT
+    if level_id == "descent":
+        var section: Variant = progress.get("section", "B1")
+        if section is not String or (section != "B1" and section not in LevelManager.Descent.ROOMS):
+            return ERR_FILE_CORRUPT
     var level := LevelManager.current_level
     if is_instance_valid(level) and level_id != level.data["id"]:
         return ERR_FILE_CORRUPT

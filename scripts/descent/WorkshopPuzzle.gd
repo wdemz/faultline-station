@@ -91,8 +91,9 @@ func _strike_glass() -> void:
     glass_broken.emit()
     var descend := create_tween()
     descend.tween_interval(0.12)
-    descend.tween_callback(_player.cue_action.bind(&"vault", 0.24))
     descend.tween_property(_player, "position", floor_position, 0.24).set_trans(Tween.TRANS_SINE)
+    # Finish the hammer recovery before the knees take the landing.
+    descend.parallel().tween_callback(_player.cue_action.bind(&"land", 0.14)).set_delay(0.21)
     await descend.finished
     _player.set_physics_process(true)
     is_striking = false

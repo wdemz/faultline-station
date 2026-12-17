@@ -157,12 +157,18 @@ func _release_grip() -> void:
 func _turn_to_wall() -> void:
     _phase = Phase.TURN_TO_WALL
     _release_grip()
+    if _player.attack_in_sprite:
+        _player.facing = 1.0
+        _player.visual.scale.x = 1.0
+        _player.motion_action = &"wall"
+        _player.velocity = Vector2.ZERO
     _wall.start(_solved, _player.attack_in_sprite)
     _wall.position.x = 34.0
     _wall.modulate.a = 0.0
     _wall.show()
     _turn = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
-    _turn.tween_property(_player, "global_position", GRAB_POINT - _hand_offset, 0.19)
+    var palm := Vector2(_player.body_half_width(), 0) if _player.attack_in_sprite else Vector2.ZERO
+    _turn.tween_property(_player, "global_position", GRAB_POINT - _hand_offset - palm, 0.19)
     _turn.tween_property(_hanging, "rotation", 0.0, 0.19)
     _turn.tween_property(_wall, "position:x", 0.0, 0.46)
     _turn.tween_property(_wall, "modulate:a", 1.0, 0.40)

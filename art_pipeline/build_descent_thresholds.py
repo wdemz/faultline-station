@@ -47,6 +47,27 @@ def stairs(name, size, colors, treads):
     save(image, name)
 
 
+def ward_hatch():
+    """An iron service hatch set into the ward's flagstones."""
+    image = Image.new("RGBA", (86, 24))
+    draw = ImageDraw.Draw(image)
+    draw.polygon([(19, 0), (67, 0), (84, 21), (81, 23), (4, 23), (1, 21)],
+                 fill="#0d1728")
+    draw.polygon([(21, 2), (65, 2), (79, 19), (6, 19)], fill="#454c59")
+    draw.polygon([(23, 5), (63, 5), (73, 17), (12, 17)], fill="#273040")
+    draw.line([(20, 2), (64, 2)], fill="#647182")
+    draw.line([(8, 20), (77, 20)], fill="#59626d")
+    for x in (26, 34, 42, 50, 58):
+        outer = round(42 + (x - 42) * 1.4)
+        draw.line([(x, 5), (outer, 17)], fill="#161e2b", width=2)
+        draw.line([(x + 1, 5), (outer + 1, 17)], fill="#4e535c")
+    for x, y in ((22, 3), (63, 3), (10, 19), (42, 19), (75, 19)):
+        draw.rectangle((x, y, x + 1, y + 1), fill="#8e7e67")
+    draw.line([(36, 13), (37, 10), (47, 10), (48, 13)], fill="#99907a")
+    draw.line([(37, 13), (47, 13)], fill="#131a26")
+    save(image, "ward_hatch")
+
+
 def short_stair():
     """Bring the painted arch into frame while holding its sill on the top tread."""
     with Image.open(DETAILS / "upper_stair.png") as source:
@@ -219,8 +240,7 @@ if __name__ == "__main__":
     bridge_stair()
     bridge_gate_wall()
     short_stair()
-    stairs("cloister_stair", (85, 29), ("#233f52", "#4a6e7e", "#6e9aa8", "#b7c1b2"),
-           [(23, 2, 61), (20, 6, 64), (16, 11, 68), (10, 17, 74), (4, 25, 80)])
+    ward_hatch()
     stairs("clinic_stair", (94, 55), ("#0c1d21", "#172d31", "#172e33", "#2c413e"),
            [(33, 7, 63), (29, 12, 66), (24, 19, 70), (18, 28, 76), (11, 39, 82), (3, 52, 90)])
     stairs("shaft_landing_sill", (50, 14), ("#192c2c", "#3d5148", "#4a6255", "#698273"),

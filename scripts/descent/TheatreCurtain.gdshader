@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform sampler2D stage_backdrop : source_color, filter_nearest, repeat_disable;
+uniform sampler2D stage_backdrop : source_color, filter_linear, repeat_disable;
 uniform float open_amount : hint_range(0.0, 1.0) = 0.0;
 
 // Bounds and silhouettes are in theatre_hall.png pixels.
@@ -57,8 +57,8 @@ bool chair_covers(vec2 p) {
 vec3 stage_paint(vec2 p) {
 	vec2 at = (p - vec2(CURTAIN_X.x, CURTAIN_Y.x)) /
 		vec2(CURTAIN_X.y - CURTAIN_X.x, CURTAIN_Y.y - CURTAIN_Y.x);
-	// Reuse the painted set and its spotlight from the wide theatre scenery.
-	vec2 backdrop_uv = mix(vec2(324.0, 154.0), vec2(649.0, 307.0), at) / vec2(1024.0, 520.0);
+	// Moonlit city, upper-right panel of the vaulted interiors sheet.
+	vec2 backdrop_uv = mix(vec2(0.505, 0.005), vec2(0.995, 0.495), at);
 	float wings = 1.0 - smoothstep(0.27, 0.55, abs(at.x - 0.5));
 	float overhead_shadow = smoothstep(0.12, 0.44, at.y);
 	vec3 lit = texture(stage_backdrop, backdrop_uv).rgb * mix(0.28, 0.96, wings * overhead_shadow);
@@ -108,4 +108,5 @@ void fragment() {
 		}
 		COLOR.rgb = mix(hall.rgb, art, smoothstep(0.0, 0.035, open_amount));
 	}
+	COLOR.rgb *= mix(0.95, 0.85, smoothstep(0.06, 0.65, max(max(COLOR.r, COLOR.g), COLOR.b)));
 }

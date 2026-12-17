@@ -2,8 +2,11 @@ extends "res://scripts/player/PlayerController.gd"
 
 const CAMERA_LOOK_AHEAD := Vector2(0, -37)
 const AIR_FRAME_MARGIN := Vector2(64, 62)
+const HELMET_MARGIN := 105.0
 
 enum Traversal { FREE, CLIMB, SWING, RELEASE }
+
+signal cloud_step(foot: Vector2)
 
 var traversal_motion: Callable
 var _traversal := Traversal.FREE
@@ -34,6 +37,8 @@ func is_grounded() -> bool:
 
 
 func _apply_jump() -> void:
+    if not is_grounded():
+        cloud_step.emit(global_position + Vector2(0,body_half_height()))
     velocity.y = tuning["jump_force"]
 
 
@@ -61,7 +66,8 @@ func _update_camera(delta: float) -> void:
     else:
         # Hold the takeoff framing until the player approaches the edge of the view.
         var air_frame := (half_frame - AIR_FRAME_MARGIN).max(Vector2.ZERO)
-        center = center.clamp(global_position - air_frame, global_position + air_frame)
+        var top := Vector2(air_frame.x,maxf(0,half_frame.y-HELMET_MARGIN))
+        center = center.clamp(global_position - air_frame, global_position + top)
     camera.global_position = _clamp_camera(center, half_frame)
 
 
