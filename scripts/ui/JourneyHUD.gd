@@ -44,7 +44,7 @@ func _draw() -> void:
     draw_circle(origin,21,Style.INK)
     draw_arc(origin,20,0,TAU,48,Style.GOLD,1,true)
     draw_arc(origin,17,0,TAU,48,Style.BRASS,1,true)
-    draw_texture_rect_region(PORTRAIT,Rect2(9,9,34,32),Rect2(69,0,98,91))
+    draw_texture_rect_region(PORTRAIT,Rect2(9,9,34,32),Rect2(88,0,76,71))
     for i in maximum:
         var at := Vector2(54+11*i,18)
         Style.gem(self,at,6,Style.INK,1.4)
@@ -81,6 +81,9 @@ func _draw() -> void:
         shortcuts = "B  行记     M  地图     Esc  暂停"
     elif Soundscape.companion:
         shortcuts = "C  听小满说   "+shortcuts
+    if book.gallery_open():
+        var prayer := "留灯" if book.prayer_wait<=0 else "%d秒" % ceili(book.prayer_wait)
+        shortcuts = "P  "+prayer+"    "+shortcuts
     var width := get_theme_default_font().get_string_size(shortcuts,0,-1,11).x
     for i in 2:
         var pos := Vector2(11 if i==0 else size.x-width-11,size.y-8)

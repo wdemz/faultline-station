@@ -2,9 +2,12 @@
 
 from random import Random
 
+import numpy as np
+
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from build_descent_art import ASSETS, FLOOR, METAL, MID, WARM, Art
+from repaint_descent_ground import mute_stone_reflection, ramp
 
 
 OUTPUT = ASSETS / "passages"
@@ -148,6 +151,22 @@ def repaint_rain_alley(street):
             street.putpixel((x + 192, y + 80), tuple(max(0, round(c)) for c in pixel) + (alpha,))
 
 
+def dry_theatre_porch(porch):
+    """Leave the exposed cobbles damp and mute the pavers beneath the roof."""
+    top = 258
+    pixels = porch.crop((0, top, porch.width, porch.height))
+    original = np.asarray(pixels.convert("RGB"), dtype=float)
+    matte = mute_stone_reflection(pixels, glow_radius=19, knee=45, strength=0.66)
+    # The 400 px edge and 72 px overlap are local to THEATRE_EXTERIOR_X.
+    between = ramp((np.arange(pixels.width) - 400) / 72)[None, :]
+    depth = ramp(np.arange(pixels.height) / 21)[:, None]
+    feather = (between * depth)[:, :, None]
+    paint = original * (1 - feather) + matte * feather
+    restored = Image.fromarray(np.uint8(np.rint(np.clip(paint, 0, 255)))).convert("RGBA")
+    restored.putalpha(pixels.getchannel("A"))
+    porch.paste(restored, (0, top))
+
+
 def theatre_approach():
     """Repair the rain gutter and paving in world pixels, then cut at the room edge."""
     street = Image.open(ASSETS / "parallax/05/far.png").convert("RGBA")
@@ -206,6 +225,7 @@ def theatre_approach():
     porch.paste(joined.crop((552, 0, 1272, 360)))
     repaint_rain_alley(street)
     street.save(OUTPUT / "05_street_repaint.png", optimize=True)
+    dry_theatre_porch(porch)
     porch.save(OUTPUT / "05_06_porch_repaint.png", optimize=True)
 
 

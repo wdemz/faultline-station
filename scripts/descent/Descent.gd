@@ -31,6 +31,7 @@ const RELICS := {
 const PROFESSIONS_CONFIG := "res://config/descent_professions.json"
 const ABYSS_FLOOR_LAYOUT_VERSION := 2
 const ANATOMY_FLOOR_BROKEN := "anatomy_floor_broken"
+const CELLAR_LIT := "cellar_lamp_lit"
 const CHURCH_CRYSTAL_BROKEN := "church_crystal_broken"
 const CHURCH_RELIEF_OPEN := "church_relief_open"
 # The painted threshold is 53 logical pixels behind the floor's walking line.
@@ -110,6 +111,10 @@ func _level_data() -> Dictionary:
         TreasuryPuzzle.migrate_progress(progress, section)
     if section == "abyss" and saved_layout < ABYSS_FLOOR_LAYOUT_VERSION:
         _migrate_abyss_floor()
+    # A pre-upgrade save can prove lamp activation only while this checkpoint is active.
+    if section == "abyss" and progress.get("checkpoint") == Layout.CELLAR_CHECKPOINT:
+        progress[ANATOMY_FLOOR_BROKEN] = true
+        progress[CELLAR_LIT] = true
     return layout
 
 
@@ -244,6 +249,7 @@ func _ready() -> void:
     if section == "heaven":
         _treasury = TreasuryPuzzle.new()
         _treasury.name = "TreasuryPuzzle"
+        _treasury.auto_start = start_at_piano
         add_child(_treasury)
         _treasury.build(player, progress)
         if _treasury_view:
@@ -314,6 +320,11 @@ func _ready() -> void:
 
 
 func _build_scenery() -> void:
+    if section == Layout.GALLERY:
+        var gallery := preload("res://scripts/descent/RoseGallery.gd").new()
+        gallery.name = "RoseGallery"
+        add_child(gallery)
+        return
     # Sky Belfry supplies its own scenery and can skip the chapter's artwork.
     _scenery = load("res://scripts/descent/DescentScenery.gd").new()
     add_child(_scenery)
@@ -653,7 +664,9 @@ func _update_anatomy_camera() -> void:
 
 func _update_route_prompt() -> void:
     route_label.text = nearby_route.get("hint", "")
-    if not _route_unlocked(nearby_route):
+    if nearby_route.get("rose_latch",false) and not _route_unlocked(nearby_route):
+        route_label.text = "门闩在高廊内  ·  从医室绕行" if section == "heaven" else "登上中央石台，按 N 祭拜开门"
+    elif not _route_unlocked(nearby_route):
         route_label.text = "面向蓝窗，按 J 敲碎玻璃" if _workshop.has_hammer else "回钟表台旁拾取修理锤"
     if nearby_route.get("theatre_curtain", false) and progress.get("theatre_curtain_open") == true:
         route_label.text = "W  合上戏幕"
@@ -662,6 +675,8 @@ func _update_route_prompt() -> void:
 
 
 func _route_unlocked(route: Dictionary) -> bool:
+    if route.get("rose_latch",false):
+        return journey.book.gallery_open()
     return not route.get("requires_glass_broken", false) or progress.get("workshop_glass_broken") == true
 
 
@@ -884,6 +899,8 @@ func _travel(route: Dictionary) -> void:
     if _workshop and _workshop.is_striking:
         return
     if _church_puzzle and _church_puzzle.active:
+        return
+    if route.target == Layout.GALLERY and (journey.foe or journey.rite >= 0 or not _standing_on_floor(Layout.FLOOR)):
         return
     if section == "B2" and journey.foe:
         journey.tell("离开桥心可中止挑战，再选择去路。")
@@ -1164,6 +1181,30 @@ func _style_pickup(pickup: Area2D) -> void:
     hover.tween_property(relic, "position:y", 0.0, 0.75)
 
 
+func cellar_waypoint_active() -> bool:
+    return progress.get(CELLAR_LIT) == true and progress.get(ANATOMY_FLOOR_BROKEN) == true
+
+
+func _checkpoint_entered(body: Node2D, id: String) -> void:
+    # Persist the unlock in the same snapshot as the lamp, even if the player leaves immediately.
+    var unlock: bool = (section == "abyss" and id == Layout.CELLAR_CHECKPOINT and player.health > 0
+        and progress.get(ANATOMY_FLOOR_BROKEN) == true and not cellar_waypoint_active())
+    if unlock:
+        progress[CELLAR_LIT] = true
+    super._checkpoint_entered(body, id)
+    if unlock:
+        journey.tell("黎明罗盘已更新  ·  解剖剧场将直达地窖")
+
+
+func _death_destination() -> Vector2:
+    if journey and journey.fighting_warden():
+        var at := journey.warden_retry_position()
+        player.facing = 1 if at.x < Journey.STONES.abyss["10"].x else -1
+        hud.show_notice("裂隙看守", "回到同侧入口，靠近闸门钥按 F 重试。")
+        return at
+    return super._death_destination()
+
+
 func _checkpoint_title(id: String) -> String:
     return "存档  ·  " + id
 
@@ -1237,6 +1278,7 @@ func _style_interface() -> void:
     map_layer.layer = 6
     add_child(map_layer)
     var map := MapOverlay.new()
+    map.name = "DescentMap"
     map.level = self
     map_layer.add_child(map)
     map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

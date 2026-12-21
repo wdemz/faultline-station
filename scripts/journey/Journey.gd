@@ -10,6 +10,7 @@ var awakened_at := -2.0
 var sparks: Array[Dictionary] = []
 const GOLD := Color("#ffda92")
 const MINT := Color("#91ece2")
+const RELIC_REACH := 66
 const STONES := {
     "01":{"01":Vector2(178,304)},
     "heaven":{"02":Vector2(1232,288), "03":Vector2(Layout.TREASURY_ARCH_X,288),
@@ -34,9 +35,12 @@ const COOLDOWNS := [2.0, 10.0, 3.0, 15.0, 5.0]
 var level
 var actor
 var book := Chronicle.new()
+var continents := preload("res://scripts/journey/Continents.gd").new()
 var menu: Journal
 var stones: Dictionary
 var foe: Witness
+var _arena_side := 0
+var prayer_glow := 0.0
 var rite := -1
 var remaining := 0.0
 var origin: Vector2
@@ -61,6 +65,8 @@ func setup(scene) -> void:
     add_child(book.pool)
     stones = STONES.get(scene.section, {})
     book.restore(scene.progress.get("journey"), scene.section)
+    add_child(continents)
+    continents.setup(self)
     if scene.progress.get("treasury_canon_crown") == true:
         book.claim("03")
     if scene.section == "B2" and book.records.size() == book.RECORDS.size() and not book.unbound:
@@ -114,7 +120,7 @@ func _interrupt() -> void:
 func nearby() -> String:
     for id: String in stones:
         var offset: Vector2 = actor.position - stones[id]
-        if absf(offset.x) <= (104 if id == "03" else 66) and absf(offset.y) <= 88:
+        if absf(offset.x) <= (104 if id == "03" else RELIC_REACH) and absf(offset.y) <= 88:
             return id
     return ""
 
@@ -149,6 +155,13 @@ func _draw_sparks() -> void:
             draw_line(p.round(),(p-ray*(1-t)*11).round(),tint,2)
             draw_rect(Rect2(p.round(),Vector2(2,2)),Color(Color.WHITE,1-t))
 
+func fighting_warden() -> bool:
+    return foe is Warden
+
+func warden_retry_position() -> Vector2:
+    var x := Layout.ROOM_STRIDE + (52 if _arena_side < 0 else Layout.ROOM_WIDTH - 68)
+    return Vector2(x, Layout.CELLAR_FLOOR - actor.body_half_height())
+
 func interact() -> void:
     var id := nearby()
     if id.is_empty() or foe or rite >= 0 or not actor.is_on_floor():
@@ -157,6 +170,9 @@ func interact() -> void:
         if id != "03":
             menu.open(1)
     elif id in Witness.FOES:
+        if id == "10" and _arena_side == 0:
+            # Direct loads at the key have no approach history.
+            _arena_side = -1 if actor.position.x <= stones[id].x else 1
         var aided := id == "10" and "08" in book.records
         foe = Warden.new() if id == "10" else Witness.new()
         add_child(foe)
@@ -172,6 +188,7 @@ func interact() -> void:
 
 func _victory(id: String) -> void:
     foe = null
+    _arena_side = 0
     if id == "13":
         Soundscape.cue("relic")
         stones.clear()
@@ -183,7 +200,11 @@ func _victory(id: String) -> void:
 
 func _abandon() -> void:
     foe = null
-    tell("离开了回响范围，可返回重试。")
+    _arena_side = 0
+    if actor.health > 0:
+        tell("离开了回响范围，可返回重试。")
+    else:
+        message_left = 0.0
 
 func collect(id: String) -> void:
     if not book.claim(id):
@@ -222,7 +243,8 @@ func use_tonic() -> String:
     return "使用露水药剂，恢复两格生命。"
 
 func travel(destination: String) -> String:
-    if destination not in book.visited or destination not in book.WAYPOINTS:
+    var to_ward := destination == "ward" and book.gallery_open()
+    if not to_ward and (destination not in book.visited or destination not in book.WAYPOINTS):
         return "先亲自抵达这里，罗盘才能记住路。"
     if foe or rite >= 0 or level.transferring or not actor.is_on_floor() or level._treasury_view \
             or not actor.is_physics_processing() or actor.health <= 0:
@@ -230,18 +252,38 @@ func travel(destination: String) -> String:
     var state: Dictionary = level._snapshot()
     for key in ["position","checkpoint","church_aisle","heaven_hall_tier","treasury_gravity_inverted"]:
         state.erase(key)
-    state.section = destination
-    state.entry = ""
+    state.section = "heaven" if to_ward else destination
+    state.entry = Layout.GALLERY_WARD if to_ward else ""
+    if destination == "abyss" and level.cellar_waypoint_active():
+        state.position = [Layout.CELLAR_LAMP_X + 88, Layout.CELLAR_FLOOR - Layout.CHECKPOINT_HEIGHT]
+        state.checkpoint = Layout.CELLAR_CHECKPOINT
     state.room_arrival = true
     var result := LevelManager.load_progress(state)
     return "" if result == OK else "传送失败，请重试。"
+
+func pray() -> String:
+    if not book.gallery_open(): return "先在玫瑰高廊的行龛祭拜。"
+    if level._treasury_view or rite >= 0 or actor.hurt_left > 0: return "此时无法祈愿。"
+    if actor.health >= actor.tuning.max_health: return "生命已满，灯火仍在。"
+    if book.prayer_wait > 0: return "留灯  ·  还要等 %d 秒" % ceili(book.prayer_wait)
+    if not book.pool.spend(30,0): return "留灯需要 30 点法力。"
+    actor.set_health(actor.health + 1)
+    book.prayer_wait = 30
+    prayer_glow = 1.0
+    if companion: companion.celebrate()
+    Soundscape.cue("relic")
+    return "索马瑞  ·  留灯    恢复一格生命"
 
 func _unhandled_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or level.transferring \
             or level.finished or actor.health <= 0 or not actor.is_physics_processing():
         return
     var key: Key = event.physical_keycode
-    if key == KEY_F:
+    if key == KEY_N:
+        continents.inspect_site()
+    elif key == KEY_P:
+        tell(pray())
+    elif key == KEY_F:
         interact()
     elif key == KEY_V:
         tell(use_tonic())
@@ -299,7 +341,15 @@ func _physics_process(delta: float) -> void:
     if level.transferring or actor.health <= 0 or level.finished:
         _interrupt()
         return
+    # Remember which side entered the interaction zone, even after crossing the key.
+    # Never update it while dodging inside a live encounter.
+    if not foe and "10" in stones and actor.position.y > Layout.CELLAR_TOP:
+        var offset: float = actor.position.x - stones["10"].x
+        if absf(offset) > RELIC_REACH:
+            _arena_side = signi(int(offset))
     clock += delta
+    book.prayer_wait = maxf(0, book.prayer_wait-delta)
+    prayer_glow = maxf(0, prayer_glow-delta)
     while not sparks.is_empty() and clock-sparks.front().start >= .32:
         sparks.pop_front()
     trail = maxf(0, trail - delta)
@@ -334,6 +384,13 @@ func _physics_process(delta: float) -> void:
     meters.queue_redraw()
 
 func _draw() -> void:
+    if prayer_glow > 0:
+        var at: Vector2 = actor.position - Vector2(0,18)
+        for i in 12:
+            var d := Vector2.from_angle(i*TAU/12+prayer_glow*.65)
+            var start := at + d*(65-26*prayer_glow)
+            draw_line(start,start+d*10,Color(GOLD,prayer_glow),2)
+        draw_arc(at,75-32*prayer_glow,0,TAU,48,Color(MINT,prayer_glow),1.5,true)
     _draw_sparks()
     for id: String in stones:
         if absf(stones[id].x - actor.position.x) > 720 or (foe and foe.room == id):
@@ -370,6 +427,7 @@ func _draw_meters() -> void:
     var size := meters.size
     var font := meters.get_theme_default_font()
     var id := nearby()
+    var field_hint := continents.prompt()
     var copy := ""
     if rite >= 0:
         copy = "保持静止  ·  %s仪式   %.1f 秒" % [book.CLASSES[rite+1], remaining]
@@ -381,6 +439,8 @@ func _draw_meters() -> void:
         copy = foe.phase_hint()
     elif message_left > 0:
         copy = message
+    elif not field_hint.is_empty():
+        copy = field_hint
     elif level.section == "S3" and level.nearby_route.is_empty() and not level.transferring:
         if actor.position.x > 567:
             copy = "按 A 回到蓝色门前"

@@ -48,14 +48,14 @@ export function runPose(clip,index) {
         clip==='start_run'?ease(Math.min(1,index/6)):1;
     const rise=braking?amount**1.5:amount;
     const hip=[-1.9*amount,mix(-49,steps?-45.5+1.35*load:-44.35+1.8*load,rise)];
-    const lean=mix(0.025,(steps?0.14:0.30)+0.025*load,amount);
-    const nod=mix(0.07,(steps?-0.06:-0.12)-0.02*load,amount);
+    const lean=mix(0.025,(steps?0.105:0.215)+0.025*load,amount);
+    const nod=mix(0.07,(steps?-0.10:-0.155)-0.02*load,amount);
 
     // Opposite arm and leg lead. Derive both fists from two rigid 15 px
     // links, so the renderer's elbow IK stays on the same side throughout.
     function hand(side) {
         const drive=-side*flow*(steps?0.6:1);
-        const upper=-0.40+drive, lower=upper+1.42+0.04*drive;
+        const upper=-0.52+drive*.92, lower=upper+1.51+0.12*drive;
         const x=hip[0]+7*side*cos(lean)+20*sin(lean);
         const y=hip[1]+7*side*sin(lean)-20*cos(lean);
         return blend(side===1?[13,-46]:[-8,-42],

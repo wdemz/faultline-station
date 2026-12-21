@@ -62,6 +62,7 @@ var _player: Player
 var _progress: Dictionary
 var _switch: Sprite2D
 var _canon: Canon
+var auto_start := false
 var _painted_keys: Array[Vector2] = []
 var _platforms: Array[StaticBody2D] = []
 var _voices: Array[AudioStreamPlayer] = []
@@ -164,6 +165,9 @@ func press_gravity_switch() -> bool:
 
 
 func _update_stage(delta: float) -> void:
+    if not auto_start and _canon.phase == Canon.Phase.INACTIVE:
+        _canon.show()
+        return
     var entering := not _canon.visible
     _canon.update_encounter(delta, true, _pressed)
     if entering:
@@ -172,15 +176,24 @@ func _update_stage(delta: float) -> void:
 
 func canon_hint() -> String:
     if _canon.visible:
+        if _canon.phase == Canon.Phase.INACTIVE:
+            return "E  与卡农舞者起舞    ·    向右可直接前往医室" if _near_dancer() else "靠近舞者按 E 起舞    ·    可自由通行"
         if _canon.has_choices() and not _at_canon_choices():
             return "靠近皇冠台座"
         return _canon.status_text()
     return ""
 
 
+func _near_dancer() -> bool:
+    return _player.is_on_floor() and absf(to_local(_player.global_position).x-CROWN_PEDESTAL.x) < 185
+
+
 func handle_canon_choice(event: InputEvent) -> bool:
     if not enabled or inverted or not _canon.visible or event.is_echo():
         return false
+    if _canon.phase == Canon.Phase.INACTIVE and event.is_action_pressed("interact") and _near_dancer():
+        _canon.update_encounter(0.0,true,_pressed)
+        return true
     if event.is_action_pressed("interact") and _canon.talk():
         return true
     if not _canon.has_choices() or not _at_canon_choices():

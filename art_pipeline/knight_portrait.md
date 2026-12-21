@@ -1,4 +1,26 @@
-# 骑士立绘
+# 钟魂剑客
+
+他曾替云上钟楼守夜。最后一次钟响后，他用断掉的钟绳把旧肩甲重新系好，带着耳边那一缕不肯熄灭的青火下了桥。银发下的旧伤、两道金绳和缺口长剑，是这段往事留在人物身上的线索。这是本次的美术设定，游戏对白与主线保持原样。
+
+[立绘源图](knight_source/soul.png)经 58 色调色板处理为 [230 × 344 立绘](../assets/descent/player/knight_portrait.png)。封面、暂停和头像共用这一张图。动作由像素绘制脚本生成，肩部和骨盆分别带动围巾和燕尾，耳后火焰按世界方向向上卷动。侧身行礼时先抚胸，再从髋部俯身。
+
+| 图集 | 排列 | 单格 | 脚底坐标 |
+|---|---|---|---|
+| [移动与交互](../assets/descent/player/knight.png) | 29 行，每行 24 帧 | 144 × 112 | 90, 104 |
+| [剑招](../assets/descent/player/knight_strikes.png) | 15 列，每列 27 帧 | 264 × 150 | 110, 144 |
+| [防御与蓄力](../assets/descent/player/knight_stances.png) | 7 列，每列 27 帧 | 264 × 150 | 110, 144 |
+
+在项目根目录用 Node 22.15 以上和 Godot 4.7.2 重建。动作顺序见 [Knight.gd](../scripts/player/Knight.gd) 的 ROWS、STRIKES 和 STANCES。剑招命中落在从零开始的第 15 帧。最后一条命令输出 30 fps 预览序列，五连击按半速展示。
+
+```powershell
+node art_pipeline/build_knight.mjs
+node art_pipeline/check_knight_attacks.mjs
+godot --headless --script res://art_pipeline/prepare_knight_portrait.gd
+godot --headless --import
+godot --headless --script res://art_pipeline/soul_reel.gd
+```
+
+## 旧版骑士立绘存档
 
 [暂停菜单实测](previews/knight-pause.png) · [新旧立绘](previews/knight-portrait-compare.png) · [新旧动作](previews/knight-motion-compare.png) · [明暗场景](previews/knight-contrast.png)
 

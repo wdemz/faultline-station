@@ -18,11 +18,11 @@ const clips = ['idle', 'run', 'jump', 'fall', 'land', 'double_jump', 'dash', 'wa
 const stances = ['charge', 'guard', 'block', 'parry', 'sheathe', 'charge_ready', 'guard_ready'];
 // Reflected sky on black iron, warm ivory in direct light. Save the brightest
 // cyan for the eye, the inlaid stones and a few pixels along the cutting edge.
-const ink = '110f1b', night = '211b2b', deep = '302937', slate = '444052', steel = '655e6b';
-const blue = '92858a', mist = 'c5afa0', silver = 'f3dfc0', white = 'fff8df';
+const ink = '110f1b', night = '19162b', deep = '282440', slate = '464060', steel = '6d6888';
+const blue = '9791b4', mist = 'cac5da', silver = 'f3dfc0', white = 'fff8df';
 const bronze = '754434', brass = 'b57a44', sun = 'edb766', light = 'ffde9c';
-const wine = '441928', shade = '79252e', red = 'a63a37', fire = 'da6043';
-const leather = '33212a', lining = '51343a', umber = '814637', skin = 'c17752', warm = 'f4ad72';
+const wine = '441928', shade = '79252e', red = 'b6203b', fire = 'da6043';
+const leather = '33212a', umber = '814637', skin = 'c17752', warm = 'f4ad72';
 const teal = '127383', ice = '21e5ed', frost = 'd8ffff';
 
 const mix = (a,b,t) => a + (b-a)*t;
@@ -74,176 +74,193 @@ function glint(x,y,s) {
     line(white,-1,0,1,0); line(white,0,-2,0,2);
 }
 
-// A broken brow over a human face. Keep the eye a pixel cluster even when
-// the helmet rolls: rotate its anchor, never resample the pupil or eyelid.
-function helmet(head, angle, wave, back, expression) {
-    at(head,angle);
-    const tail=-16+2*wave;
-    // The cropped crest hangs below the feathers, clear of the eye and grip.
-    if(!back) {
-        poly(ink,-6,-4,-14,-3,tail-3,1,tail+1,0,tail-1,5,-11,1,-12,6,-5,1);
-        poly(shade,-7,-3,-14,-2,tail-1,0,-13,-1,tail+1,3,-10,0,-11,3,-6,0);
-        line(red,-8,-2,-13,-2,tail,1); line(fire,-9,-2,-12,-2);
-    }
-    poly(ink,-10,1,-9,-5,-5,-9,1,-11,7,-8,11,-3,11,1,13,4,10,5,9,10,4,11,-4,7);
-    if(back) {
-        poly(steel,-9,1,-7,-6,1,-10,6,-7,10,-1,7,6,-5,6);
-        poly(mist,-8,-2,-5,-7,1,-10,6,-7,9,-2,4,1,-5,2);
-        poly(silver,-6,-5,1,-10,5,-7,4,-2,-3,-1);
-        line(white,-5,-6,0,-9,4,-7);
-        line(ink,2,-9,0,-5,3,-5,0,0);
-        line(bronze,-7,2,-1,4,7,1);
-        poly(night,-7,4,0,5,8,2,6,7,2,9,-5,7);
-        line(steel,-5,5,-2,7,-2,6,2,8);
-        for(const side of [-1,1]) {
-            poly(ink,4*side,-2,8*side,-8,16*side,-11,11*side,-4,6*side,1);
-            poly(brass,5*side,-2,9*side,-8,14*side,-10,10*side,-4,6*side,0);
-            line(silver,6*side,-2,9*side,-7,13*side,-9);
-            line(mist,6*side,0,10*side,-4);
+// The flame stays in world space as the skull tilts. The core is attached
+// behind the ear. Waves and cinders travel outwards along the same stream.
+const pearl='ddd9ef', lilac='a69fc8', indigo='39345d', silk='ed4550';
+function soul(origin,phase,wind,life,back,top) {
+    if(life<=0) return;
+    at([0,0]);
+    const drift=min(1,wind), time=phase*tau;
+    const span=(back?23:32+21*drift+3*sin(time))*life;
+    const stream=(u,offset=0)=>{
+        const wobble=sin(9*u-2*time)*3+sin(16*u-3*time)*1.65;
+        const x=origin[0]-span*u+1.5*sin(9*u-2*time)*u;
+        const y=origin[1]+life*(u*(-13+2*drift)+wobble*(.38+u)+offset);
+        // Ease wisps away from the frame edge without flattening the tips.
+        const height=y-top;
+        return [x,height<7?top+7*Math.exp((height-7)/7):min(-2,y)];
+    };
+    function tongue(a,b,shift,curve,width,color) {
+        const left=[],right=[];
+        for(let j=0;j<=18;j++) {
+            const v=j/18, u=mix(a,b,v), r=width*(1-v)*(.93+.18*sin(15*u-2*time));
+            const k=shift*v+curve*sin(PI*v);
+            left.push(stream(u,k-r)); right.unshift(stream(u,k+r));
         }
-        return;
+        poly(color,...left.flat(),...right.flat());
     }
-    // Soot-dark hair, exposed cheek, stubble and a shut mouth.
-    poly(deep,-8,-3,6,-5,4,2,1,4,-1,8,-7,5,-5,4,-9,5);
-    poly(umber,-1,-3,9,-4,10,1,12,4,9,4,8,9,5,10,0,6);
-    poly(skin,2,-3,9,-3,9,1,12,4,9,4,8,8,5,8,2,5);
-    poly(warm,4,-2,8,-3,10,2,11,3,9,3,8,6,5,6,3,4);
-    line(umber,3,3,6,4,8,3); line(silver,10,3,11,3);
-    line(ink,6,6,9,6); line(warm,7,7,8,7);
-    line(slate,3,8,6,10,8,9);
-    poly(ink,-6,-2,5,-4,2,0,2,4,0,2,-1,6,-3,3,-5,6);
-    line(steel,-6,0,-5,3,-3,1); line(blue,-1,-2,2,-3,1,0);
-    // Cracked ivory shell and the raised lip of the visor.
-    poly(ink,-9,-1,-8,-6,-3,-10,2,-11,8,-8,12,-3,13,-1,8,-2,1,-2,-4,1);
-    poly(steel,-8,-2,-6,-7,1,-10,7,-7,11,-3,4,-4,-3,-1);
-    poly(mist,-6,-5,-4,-8,1,-10,7,-7,11,-3,6,-5,0,-4);
-    poly(silver,-4,-7,0,-10,5,-8,9,-5,4,-6,0,-5);
-    line(white,-4,-8,0,-10,4,-9); line(silver,-3,-2,3,-4,8,-4,11,-2);
-    line(ink,3,-10,1,-7,4,-7,2,-3);
-    line(bronze,0,-7,1,-8); line(white,5,-7,4,-5);
-    // A short raised peak leaves the brow shaded and the gaze unobstructed.
-    poly(ink,4,-4,9,-10,12,-8,13,-3,10,-5,6,-2);
-    poly(mist,5,-5,9,-9,11,-7,12,-5,10,-6,6,-3);
-    line(silver,5,-5,9,-9,10,-8); line(white,7,-7,9,-9);
-    // Keep the swept wing span. The lower feather has lost its tip.
-    poly(ink,-1,-1,-6,-4,-9,-8,-19,-13,-10,-12,-4,-10,0,-5);
-    poly(brass,-2,-2,-6,-5,-10,-9,-16,-12,-8,-11,-4,-9,-1,-5);
-    poly(mist,-2,-3,-7,-6,-8,-9,-13,-11,-6,-9,-3,-6);
-    line(silver,-13,-11,-8,-10,-4,-7,-3,-5);
-    line(light,-15,-12,-7,-11,-3,-8);
-    poly(ink,-3,0,-10,-2,-16,-6,-12,-5,-13,-7,-7,-6,-2,-4);
-    line(mist,-13,-5,-8,-4,-5,-3); line(brass,-12,-6,-7,-5,-3,-2);
-    poly(bronze,-6,-2,-3,-5,0,-2,0,3,-3,1);
-    line(brass,-5,-2,-3,-4,-1,-2,-1,2); line(sun,-4,-2,-3,-3);
-    const [x,y]=point(6,1);
-    at([x-X,y-Y]);
-    const intent=expression==='focus';
-    line(skin,-3,-3,2,-3); line(umber,-3,-2,2,-2);
-    line(ink,-3,intent?-3:-2,0,-2,2,-2);
-    if(expression==='shut') {
-        line(skin,-2,0,2,0);
-        line(ink,-2,0,0,1,2,0);
+    // Use only vacant pixels for the two translucent outer bands.
+    for(let i=0;i<32;i++) {
+        const u=i/32, [x,y]=stream(u);
+        const radius=round((10-6*u)*life);
+        for(let dx=-radius;dx<=radius;dx++) for(let dy=-radius;dy<=radius;dy++) {
+            const d=hypot(dx,dy);
+            const px=round(x)+dx, py=round(y)+dy;
+            if(d>radius || py<top || py>=0 || px< -88 || px>52) continue;
+            const k=(Y+py)*W+X+px;
+            if(!frame[k] || frame[k]===0x1710dcec)
+                frame[k]=d<radius*.72 ? 0x3910dcec : 0x1710dcec;
+        }
+    }
+    // Broken flares peel away at different speeds.
+    for(let j=0;j<3;j++) {
+        const v=(phase*2+j/3)%1, d=sin(PI*v);
+        const a=.08+.66*v;
+        tongue(a,a+.18*d,-8*d,-4*d,2.4*d,j===0?ice:'0ba9bf');
+    }
+    tongue(0,1,0,0,5,'106987');
+    tongue(.1,.86,-4,-4,3,'0ba9bf');
+    tongue(.16,.85+.11*sin(time),3+3*cos(time),4,2.6,'12c4ce');
+    tongue(0,1,0,0,3.8,ice);
+    tongue(.04,.65,-5,-2,2,'75fff0');
+    tongue(0,.72+.09*sin(time),0,0,2.2,frost);
+    tongue(.22,.53,4+2*sin(time),1,1.5,ice);
+    for(let j=0;j<4;j++) {
+        const u=(phase+j*.25)%1;
+        const [x,y]=stream(.33+.83*u,(j%2?1:-1)*(4+u*6));
+        line(j%2?ice:'8cfff1',x,y,x+2*(1-u),y);
+    }
+}
+function portrait(head,angle,back,expression,phase,wind,life,top) {
+    at(head,angle);
+    const [fx,fy]=point(back?0:-6,2);
+    soul([fx-X,fy-Y],phase,wind,life,back,top);
+    at(head,angle);
+    // Narrow jaw and exposed neck, dark undercut below the silver fringe.
+    poly(ink,-7,-5,2,-9,8,-6,9,0,11,2,9,3,8,8,5,9,2,8,2,11,-6,10,-5,6,-9,7);
+    poly(umber,-4,2,1,6,1,10,-5,9);
+    poly(deep,-8,-4,5,-6,1,2,-2,4,-7,6,-6,3);
+    line(teal,-7,5,-6,2,-8,0);
+    if(!back) {
+        poly(skin,-1,-4,7,-5,8,0,10,2,8,2,7,7,5,8,0,5);
+        poly('fbb889',2,-4,7,-5,7,0,9,2,7,2,7,6,5,7,2,5);
+        line(umber,6,4,8,4); line('ffdbac',6,6,7,6);
+        line(red,5,1,2,4);
+        poly(deep,-5,-5,3,-7,1,1,-1,-1,-2,3,-5,1);
+        line(warm,-3,1,-2,0,-1,2); line(sun,-2,3,-2,5); line(light,-2,5);
+        const [x,y]=point(6,0);
+        at([x-X,y-Y]);
+        line(ink,-3,expression==='focus'?-3:-2,0,-1,2,-1);
+        if(expression==='shut') line(ink,-3,0,-1,1,1,0);
+        else {
+            line(teal,-2,0,1,0); line(ice,-1,0,1,0);
+            line(frost,0,0); line(ink,1,1);
+        }
+        at(head,angle);
     } else {
-        line(ink,-3,-1,2,-1,2,0);
-        line(silver,-2,0,-1,0); line(white,-1,0);
-        line(ink,0,0,1,0,1,1); line(ice,0,0); line(teal,0,1);
-        line(umber,-3,1,-1,1); line(skin,-2,2,1,2);
+        poly(indigo,-7,-4,7,-4,6,5,3,4,2,7,-4,6,-7,3);
+        line(ice,-6,3,-4,5,-4,3,0,6);
     }
+    // Individual locks have a dark broken edge on the underside.
+    poly(ink,-6,0,-13,0,-10,-3,-15,-4,-10,-6,-13,-10,-5,-9,-7,-13,
+        1,-11,5,-9,5,-12,8,-9,9,-7,12,-8,10,-5,12,-2,11,1,7,-4,5,-5,1,1,1,-3);
+    poly('736d98',-6,-1,-11,-1,-8,-4,-13,-4,-8,-6,-11,-9,-4,-8,-6,-12,
+        3,-9,6,-7,6,-10,8,-7,10,-6,10,-5,11,-2,7,-5,5,-6,2,-1,3,-5);
+    poly(lilac,-10,-2,-6,-5,-12,-5,-7,-6,-10,-8,-2,-8,-5,-11,1,-9,5,-7,2,-5);
+    poly(pearl,-10,-5,-4,-6,-8,-8,0,-7,-4,-11,2,-9,5,-7,-3,-4);
+    line(white,-6,-8,-2,-8,2,-7); line(white,-3,-11,2,-9,4,-7);
+    line(pearl,6,-10,7,-7,7,-6,9,-6,11,-3);
+    line(white,4,-6,2,-3); line(pearl,-7,-2,-3,-3,1,-6);
+    line('84fff0',-11,-2,-7,-2,-5,-3); line(ice,-12,-5,-10,-5);
 }
 
-// Two short pieces cut from the same mantle. The hem is pinned up on
-// grips and turns. Draw it before either limb even in the rear view.
-function cloak(p,wind,wave,lift,tuck) {
-    at(p);
-    const drift=min(1,wind);
-    const x=round(-21-16*drift+wave*2+9*tuck);
-    const y=round(mix(32-16*drift-.35*lift+wave*2,15+wave,tuck));
-    const k=round(.56*x), h=round(.46*y-4*drift);
-    poly(ink,4,-3,-6,-3,k-4,h-3,x-3,y-9,x+2,y-10,x-4,y+1,
-        x+6,y-5,x+5,y-2,x+11,y-7,x+8,y+4,k+7,h+9,4,7);
-    poly(wine,2,-2,-6,-2,k-3,h-2,x-1,y-10,x+4,y-11,x-2,y-1,x+6,y-7,
-        x+6,y-4,x+13,y-9,x+10,y+1,k+6,h+8,3,6);
-    poly(shade,-3,-2,k-3,h-2,x-1,y-10,x+5,y-12,x-1,y-2,x+8,y-8,k+4,h+3);
-    poly(red,-5,-2,k-3,h-2,x+1,y-11,x+4,y-13,k+1,h+1,x+2,y-5,x+8,y-10,k+5,h+1);
-    line(fire,-5,-2,k-3,h-2,x+2,y-12);
-    line(red,0,6,k+4,h+6,x+10,y); line(bronze,x+1,y-4,x+5,y-7);
-    if(tuck<.7) {
-        // A dark scrap stitched across the stress fold, above the torn edge.
-        at([p[0]+round(.78*x),p[1]+round(.69*y-2)]);
-        poly(night,-4,2,-2,-3,3,-4,3,1,-1,4);
-        poly(slate,-3,2,-2,-2,2,-3,2,1,-1,3);
-        line(mist,-3,-2,-2,-1); line(brass,-2,2,-1,3); line(brass,2,-2,3,-1);
+// Two independent scarf ends. A less flexible, lined tailcoat follows the pelvis.
+function scarf(p,wind,phase,lift,tuck) {
+    at([0,0]);
+    const speed=min(1,wind), time=phase*tau;
+    for(const j of [1,0]) {
+        const edge=(u,d)=>{
+            const wave=sin(7*u-time+j)*4+sin(10*u-2*time)*1.7;
+            const x=p[0]-u*(37+17*speed-17*tuck-j*7+3*sin(time+j));
+            const y=p[1]+u*((16+13*j)*(1-speed)+1*speed-.51*lift)+
+                wave*(.3+.8*u)+d*(4-u*1.4+sin(8*u-time)*.8);
+            return [x,min(-2,y)];
+        };
+        for(const [w,color] of [[1.25,ink],[1,wine],[.72,j?shade:red]]) {
+            const points=[];
+            for(let i=0;i<=16;i++) points.push(edge(i/16,-w));
+            points.push(edge(.83,0));
+            for(let i=16;i>=0;i--) points.push(edge(i/16,w));
+            poly(color,...points.flat());
+        }
+        for(let i=1;i<14;i++) line(j?red:silk,...edge((i-1)/16,-.7),...edge(i/16,-.7));
     }
 }
+function tails(hip,wind,wave,lift,tuck) {
+    at(hip);
+    const k=min(1,wind), y=min(-hip[1]-3,32-15*k-9*tuck-.6*lift+wave*2);
+    const x=-21-k*16+tuck*8+wave*3;
+    if(y<9) return;
+    poly(ink,-7,-6,8,-5,10,y*.47,5,y-1,2,y-6,x+6,y+2,x,y-4,x-6,y, -13,6);
+    poly('093851',-5,-4,6,0,9,y*.47,5,y-3,2,y-8,x+6,y,x,y-6);
+    poly('12607a',-6,0,1,4,x+6,y-1,x,y-6);
+    poly(deep,-8,-5,4,-3,0,9,x+4,y-8,x-4,y-2,-12,6);
+    poly(indigo,-7,0,-3,1,-9,11,x-2,y-5,-12,9);
+    line(brass,2,1,-3,11,x+4,y-8,x-4,y-2);
+    if(y>22) line(sun,-5,12,-10,15);
+}
 
-function cuirass(p,angle,back,twist) {
+function coat(p,angle,back,twist) {
     at(p,angle);
-    poly(ink,-10,-22,-5,-28,5,-28,12,-21,8,-14,7,-8,10,3,-10,3,-8,-11);
-    poly(leather,-8,-18,7,-21,6,-6,-7,-7);
-    line(umber,-6,-12,-1,-13,4,-12);
-    line(ink,-6,-10,-1,-11,5,-10);
-    at(add(p,3*twist,0),angle+.12*twist);
-    for(const h of [-15,-20]) {
-        poly(ink,-8,h-3,10,h-4,9,h+2,4,h+6,-1,h+3,-8,h+4);
-        poly(slate,-7,h-2,9,h-3,8,h+2,4,h+5,-1,h+2,-7,h+3);
-        poly(steel,-2,h,8,h-2,7,h+2,4,h+4);
-        line(blue,-5,h+2,0,h+1,4,h+5,8,h+1);
-        line(mist,3,h+4,4,h+5,7,h+2);
-    }
-    line(bronze,8,-17,8,-15,6,-13); line(mist,6,-16,7,-17);
-    at(add(p,-2*twist,0),angle-.17*twist);
+    poly(ink,-10,-22,-6,-28,8,-26,12,-21,8,-12,8,-5,11,6,4,1,-3,8,-13,12,-9,-4,-8,-12);
+    poly(deep,-9,-22,-5,-27,7,-25,11,-21,7,-12,7,-4,9,4,4,0,-4,7,-11,10,-8,-4,-7,-13);
+    poly(indigo,-7,-17,-2,-12,0,-7,-7,6,-10,8,-6,-4);
+    line(brass,3,-7,2,-1,-3,5,-11,10);
+    line(sun,2,-2,0,2);
+    line(brass,6,-6,7,0,9,4);
+    poly(leather,-8,-8,8,-8,8,-4,-8,-4);
+    line(umber,-8,-8,8,-8); line(brass,2,-8,6,-8,6,-5,2,-5,2,-8);
+    line(light,2,-8,4,-8);
+    at(add(p,2*twist,0),angle+.08*twist);
     if(!back) {
-        poly(ink,-2,-6,7,-6,6,9,4,6,0,12,-1,7);
-        poly(shade,-1,-5,6,-6,5,6,4,4,1,9);
-        line(red,1,-5,1,6,4,1); line(brass,4,4,1,9);
-    }
-    for(const h of [0,-5]) {
-        poly(ink,-9,h,0,h,-2,h+5,-12,h+7);
-        poly(slate,-8,h+1,-1,h+1,-3,h+4,-11,h+6);
-        line(steel,-7,h+2,-2,h+1,-4,h+3);
-        line(bronze,-10,h+6,-3,h+4); line(mist,-4,h+4,-2,h+3);
-        line(blue,7,h+1,9,h+4);
-    }
-    poly(ink,-9,-10,9,-9,9,-4,-9,-5);
-    line(umber,-8,-8,8,-7); line(leather,-8,-7,8,-6);
-    line(brass,2,-8,6,-8,6,-5,2,-5,2,-8); line(sun,2,-8,3,-8);
-    at(add(p,3*twist,0),angle+.08*twist);
-    if(!back) {
-        poly(ink,1,-18,4,-22,7,-18,4,-14);
-        gem(4,-18);
+        poly(night,-5,-23,9,-23,5,-9,2,-9);
+        line(brass,-4,-24,-7,-18,-4,-18,-5,-16,2,-10,2,-9);
+        line(sun,-7,-18,-4,-18,-5,-16,-1,-13);
+        line(brass,10,-20,6,-11);
+        for(const y of [-13,-10]) line(sun,-3,y,-2,y);
+        poly(lilac,3,-23,7,-21,7,-16,5,-16,4,-14,0,-17);
+        line(white,3,-21,1,-17); line(pearl,5,-19,5,-16);
     } else {
-        poly(leather,-7,-21,5,-20,5,-13,0,-10,-8,-13);
-        line(brass,-6,-19,3,-14); line(umber,-5,-16,3,-12);
+        line(brass,-9,-21,0,-14,8,-21);
+        line(indigo,0,-14,0,-9);
     }
-    // Low scarf leaves the jaw free, even when the shoulders turn.
-    poly(ink,-11,-22,-12,-29,-4,-28,7,-27,11,-25,9,-21,5,-19,-3,-20);
-    poly(wine,-10,-23,-11,-28,7,-26,10,-25,8,-22,5,-20,-3,-21);
-    poly(red,-10,-27,4,-24,9,-25,7,-23,3,-22,-6,-24);
-    line(fire,-9,-27,0,-24,5,-24); line(shade,-5,-23,4,-21,8,-23);
+    poly(ink,-11,-23,-12,-30,0,-28,8,-26,10,-24,8,-20,4,-19,-6,-21);
+    poly(wine,-10,-24,-11,-29,0,-27,8,-25,9,-23,6,-20,-4,-22);
+    poly(red,-10,-28,0,-26,8,-24,6,-22,0,-23,-8,-26);
+    line(silk,-10,-28,-6,-28,3,-25,7,-25);
+    line('c52c43',-7,-24,1,-22,6,-21);
+    if(!back) gem(5,-21);
 }
 function shoulder(p,far) {
     at(p);
     if(far) {
-        poly(ink,-3,-5,3,-6,7,-3,10,4,5,3,4,6,0,4);
-        poly(slate,-2,-4,3,-5,6,-2,8,3,5,2,4,4,0,3);
-        line(blue,1,-5,4,-4,7,0); line(brass,4,3,6,2,8,3);
+        poly(deep,-2,-4,3,-5,6,-2,6,4,0,3);
+        line(brass,2,-5,5,-3,6,0);
         return;
     }
-    poly(ink,-11,5,-10,-1,-7,-6,-2,-8,3,-7,6,-3,5,4,1,8,-6,6,-9,7);
-    poly(slate,-10,4,-9,0,-6,-5,-2,-7,2,-6,5,-3,4,3,1,7,-6,5);
-    poly(steel,-9,0,-6,-5,-2,-7,2,-6,4,-4,-2,-4);
-    line(blue,-8,-2,-6,-5,-2,-7,2,-6); line(silver,-3,-7,0,-7);
-    line(mist,-6,-3,-4,-5,-3,-5); line(night,-5,-3,-4,-4,-3,-3);
-    line(bronze,-10,1,-8,0,-6,1); line(mist,-3,4,1,7,3,4);
-    // Two turns of salvaged bell rope hold the dented cap on the near arm.
-    for(const h of [0,5]) {
-        line(ink,-10,h+2,3,h-5,5,h-5);
-        line(bronze,-10,h+1,3,h-6,5,h-5);
-        line(brass,-10,h,3,h-6,5,h-6);
-        line(sun,-8,h,-6,h-1); line(sun,-4,h-2,-2,h-3);
-        line(light,0,h-4,2,h-5);
+    poly(ink,-8,4,-8,-2,-5,-6,0,-7,4,-5,6,-1,4,4,-2,7,-4,3);
+    poly('777492',-7,3,-7,-2,-4,-5,0,-6,4,-4,5,0,3,3,-2,5,-4,2);
+    poly(lilac,-6,-1,-4,-5,0,-6,3,-4,4,-1,-1,-2);
+    poly(pearl,-4,-2,-2,-5,0,-6,3,-3,-1,-3);
+    line(white,-4,-5,0,-6,2,-5); line('86f9fa',-7,-1,-6,-3,-4,-5);
+    line(silver,-5,1,-2,-1,1,0,3,2); line(mist,-3,1,-2,4,2,2);
+    for(const h of [0,3]) {
+        line(ink,-6,5+h,-2,7+h,3,5+h,6,1);
+        line(brass,-6,4+h,-2,6+h,3,4+h,6,0);
+        line(light,-4,5+h,-2,6+h,0,5+h);
     }
-    line(brass,-10,5,-11,8); line(sun,-9,5,-9,7);
+    line(sun,5,0,6,-1,7,0,6,2,5,0);
+    line(light,6,0);
 }
 function joint(a,b,len,side) {
     const dx=b[0]-a[0], dy=b[1]-a[1], d=max(1,hypot(dx,dy));
@@ -256,23 +273,21 @@ function plate(a,b,r,far,armored=true) {
     const dx=b[0]-a[0], dy=b[1]-a[1], d=hypot(dx,dy);
     at(a,Math.atan2(-dx,dy));
     poly(ink,-r,-1,r-1,-1,r,3,r-2,d+1,1-r,d+1,-r,3);
-    poly(far?night:leather,1-r,0,r-2,0,r-1,3,r-2,d,-r+2,d,1-r,3);
+    poly(far?night:deep,1-r,0,r-2,0,r-1,3,r-2,d,-r+2,d,1-r,3);
     if(!armored) {
-        poly(far?deep:lining,0,2,r-1,3,r-2,d-4,0,d-6,-1,d*.5);
+        poly(far?deep:indigo,0,2,r-1,3,r-2,d-4,0,d-6,-1,d*.5);
         line(ink,2-r,d*.6,r-2,d*.42);
-        line(far?leather:umber,2-r,d*.6+1,r-2,d*.42+1);
+        line(far?night:slate,2-r,d*.6+1,r-2,d*.42+1);
         line(far?slate:steel,r-1,4,r-2,d*.4);
         line(far?deep:slate,1-r,4,2-r,d*.55);
         return;
     }
-    poly(far?deep:slate,1-r,5,0,2,r-1,4,r-2,d-3,0,d-2,2-r,d-3);
-    poly(far?slate:steel,0,3,r-1,4,r-2,d-4,0,d-3);
-    line(far?steel:mist,1-r,5,0,2,2,3); line(far?slate:blue,1,4,1,d*.67);
-    line(far?steel:blue,1-r,6,2-r,d-5);
-    line(bronze,2-r,d-3,0,d-2,r-2,d-3);
-    if(!far) {
-        line(mist,0,d-3,r-2,d-4); line(umber,2-r,d-4,-1,d-5);
-    }
+    poly(far?night:deep,1-r,3,r-1,4,r-2,d-1,2-r,d-1);
+    poly(far?deep:slate,0,3,r-1,4,r-2,d-4,0,d-3);
+    line(far?slate:steel,1,5,1,d*.65);
+    line(far?slate:blue,1-r,3,2-r,d-5);
+    line(far?bronze:brass,1-r,d-4,0,d-5,r-2,d-4);
+    if(!far) line(light,0,d-5,r-2,d-4);
 }
 function leg(hip,sole,far,angle,fold=1) {
     // The planted boot pivots on its toe or heel without piercing the floor.
@@ -283,16 +298,11 @@ function leg(hip,sole,far,angle,fold=1) {
     plate(hip,knee,5,far,false);
     plate(knee,ankle,4,far);
     at(knee);
-    poly(ink,-5,-5,0,-3,5,-6,5,-1,2,3,-1,6,-4,2);
-    poly(far?deep:slate,-4,-4,0,-2,4,-4,4,-1,1,3,-1,5,-3,1);
-    poly(far?slate:steel,1,-2,4,-4,3,0,0,3);
-    line(far?blue:silver,-4,-4,0,-2,4,-5);
-    poly(far?steel:mist,-3,-3,0,-1,4,-4,-1,4);
-    line(far?blue:silver,0,-1,-1,4); line(brass,-3,1,-1,4);
-    // The kneecap takes the ground first. A crescent of old rust
-    // borders the fresh scrape on its leading ridge.
-    line(umber,1,1,3,-2,4,-1); line(far?steel:silver,0,1,2,-1);
-    line(far?slate:steel,-3,-1,-2,1);
+    poly(ink,-5,-2,0,-3,5,-2,4,4,1,2,-4,4);
+    poly(far?night:slate,-4,-1,0,-2,4,-1,3,2,1,1,-3,3);
+    line(far?slate:blue,-4,-1,1,-2,4,-1);
+    line(far?bronze:brass,-3,1,-1,0,1,0);
+    if(!far) line(light,-1,0);
     at(ankle,angle);
     poly(ink,-4,-3,2,-5,4,-1,10,3,-4,3);
     poly(far?night:deep,-3,-3,2,-4,3,0,8,2,-3,2);
@@ -331,7 +341,7 @@ function swordHilt() {
     for(const d of [-1,1]) {
         poly(ink,3,0,3,6*d,1,10*d,6,9*d,8,0);
         poly(bronze,4,d,4,6*d,3,9*d,5,8*d,7,d);
-        line(brass,5,2*d,5,7*d,3,8*d); line(sun,6,4*d,5,7*d);
+        line(sun,5,2*d,5,7*d,3,8*d); line(light,6,4*d,5,7*d);
     }
     gem(6,0);
 }
@@ -361,7 +371,9 @@ function sword(p,a,reach,heat,flash,heavy) {
         line(d<0?mist:blue,...edge(d,2).flat());
         line(d<0?rim:mist,...edge(d,1).flat());
     }
-    line(heat?rim:steel,9,0,tip,0,l-4,0);
+    line(heat?rim:lilac,9,0,tip,0,l-4,0);
+    line(teal,9,0,tip*.77,0); line(heat?rim:ice,9,0,tip*.59,0);
+    line(frost,9,-1,tip*.42,-1);
     if(chips) {
         line(steel,low-5,1,low-2,-2); line(bronze,low-4,1,low-2,-1);
         line(silver,high-3,1-r,high-2,1-r);
@@ -409,6 +421,11 @@ function trail(clip,n) {
     for(const [outer,inner,c] of [[0,3,0],[0,2,1],[0,1,2]]) {
         poly(colors[c],...layer.flatMap(v=>v[outer]),...layer.toReversed().flatMap(v=>v[inner]));
     }
+    // Fine secondary edge with broken reflections inside the main arc.
+    for(const i of [3,13,24]) {
+        line(heavy?light:ice,...layer.slice(i,i+7).flatMap(v=>v[3]));
+        line(heavy?fire:teal,...layer.slice(i+2,i+5).flatMap(v=>v[5]));
+    }
     line(colors[3],...layer.slice(8).flatMap(v=>v[0]));
     line(colors[2],...layer.slice(11,21).flatMap(v=>v[4]));
     line(colors[1],...layer.slice(24,31).flatMap(v=>v[5]));
@@ -443,6 +460,21 @@ function impact(clip,t) {
     if(t>.84) return;
     const perfect=clip==='parry', x=29, y=-70, r=perfect?37:19;
     at([x,y]);
+    if(perfect) {
+        // Twelve marks spring open like the clock in the belfry.
+        const radius=13+27*(1-(1-t)**3);
+        for(let i=0;i<12;i++) {
+            const a=tau*i/12, w=(1-t)*.23;
+            const spoke=(r,offset=0)=>[r*cos(a+offset),r*sin(a+offset)];
+            const edge=[];
+            for(let j=-4;j<=4;j++) edge.push(...spoke(radius,w*j/4));
+            line(i%3===0?light:'b247eada',...edge);
+            const long=i%3===0;
+            line(long?white:sun,...spoke(radius-(long?7:4)*(1-t)),...spoke(radius+2));
+            if(long) poly(light,...spoke(radius+8*(1-t)),...spoke(radius+2,.045),
+                ...spoke(radius-1),...spoke(radius+2,-.045));
+        }
+    }
     for(let i=0;i<(perfect?13:7);i++){
         const a=i*2.4, d=r*(.61+.13*(i%4)), k=t*.9;
         const p=d*(.3+.7*t);
@@ -500,9 +532,9 @@ function pose(clip,index) {
     let blade, length, bladeReveal, hammer, faint=false, mounted=false;
     if (clip==='idle') {
         // Offset the motion of the wrist and the trailing cloth from the breath.
-        lean+=c*0.012; nod=0.07+sin(u*tau-0.4)*0.032; hip[1]+=breath;
+        lean=-.018+c*.012; nod=-.045+sin(u*tau-.4)*.026; hip[1]+=breath;
         front=[-9,0]; rear=[9,0];
-        nearHand=[-8+0.8*c,-42+breath]; farHand=[13+0.6*c,-46+breath];
+        nearHand=[-8+.85*c,-41+breath]; farHand=[14+.6*c,-44+breath];
         wave=sin(u*tau-0.7); wind+=0.04*sin(2*u*tau);
     } else if (['run','stairs','start_run','brake'].includes(clip)) {
         ({hip,lean,nod,front,rear,fa,ra,nearHand,farHand,wind,wave,lift,bend,reach,
@@ -549,6 +581,12 @@ function pose(clip,index) {
         nearHand=[-15,-37+6*k]; farHand=[24,-47+5*k];
         wind=1.22; wave=b*1.1; lift=5;
         at([0,0]);
+        for(let j=0;j<3;j++) {
+            const y=-15-j*17+4*sin(t*tau+j);
+            const x=-44-30*s-6*j;
+            poly('5424cced',x,y,-17,y-4,-3,y+1,-21,y+2);
+            line('b986ffff',x,y,-34,y-1,-14,y);
+        }
         for(let j=0;j<6;j++) {
             const x=-24-((7*n+13*j)%42), y=-6-10*j;
             line(j%2?ice:blue,x,y,x+9+j*2,y); line(white,x+6,y,x+11,y);
@@ -599,20 +637,34 @@ function pose(clip,index) {
         ({hip,lean,nod,rear,front,fa,ra,nearHand,farHand,wind,wave,lift,bend,reach,twist=0,back=false,frontFold=.9,rearFold=.93}=ballroomPose(clip,t));
     }
     const move=(a,h)=>add(hip,a*cos(lean)-h*sin(lean),a*sin(lean)+h*cos(lean));
-    const head=move(1,-33), near=move(-7,-20), far=move(7,-20);
-    // The rising trail passes behind the visor. Its return crosses the boots.
+    const head=move(0,-35), near=move(-7,-20), far=move(7,-20);
+    // The rising trail passes behind the head. Its return crosses the boots.
     if (clip==='bell') chime(n);
     else if (attacking) trail(clip,n);
     const grip=['climb','wall','traverse','lever','swing'].includes(clip);
     const duet=ballroomClips.includes(clip) || clip==='dance' || clip==='bow';
     const curled=['vault','mantle','pickup','death'].includes(clip);
     const tuck=grip||back ? 1 : duet ? .75 : curled ? min(1,max(0,lean*1.3)) : 0;
-    if(mounted || (blade===undefined && !back && !grip && !duet)) {
-        // Only the back grip is visible. Draw the mount behind both arms.
-        const {grip:handle,angle}=backSwordPose(hip,lean);
+    if(!grip && !duet && !back && tuck<.95) {
+        // Keep the empty scabbard on the harness during cuts. Tilt it clear
+        // of the floor as the hips drop, and tuck it in during a roll.
+        const {grip:socket,angle}=backSwordPose(hip,lean);
+        const slope=max(angle,PI-Math.asin(min(1,max(0,(-socket[1]-6)/59))));
+        const end=min(59,(socket[0]+85)/max(.1,-cos(slope)))*(1-tuck*.78);
         at(hip,lean);
         poly(ink,-24,-27,-19,-29,-5,-19,-7,-14);
         line(umber,-22,-26,-7,-17);
+        at(socket,slope);
+        poly(ink,2,-4,end-6,-3,end,0,end-6,3,2,4);
+        poly(deep,3,-3,end-6,-2,end-2,0,end-6,2,3,3);
+        line(steel,3,-3,end-6,-2,end-2,0);
+        line(brass,6,-3,6,3); line(brass,end-8,-2,end-8,2);
+        line(sun,end-6,-2,end-2,0,end-6,2);
+        line(teal,11,-1,end-10,-1);
+    }
+    if(mounted || (blade===undefined && !back && !grip && !duet)) {
+        // Seat the grip behind the shoulder.
+        const {grip:handle,angle}=backSwordPose(hip,lean);
         // Belt the grip flat against the upper back on a vault. Keep
         // the authored handoff point when the knight draws or sheathes.
         const tension=mounted ? 0 : tuck;
@@ -620,11 +672,15 @@ function pose(clip,index) {
         poly(ink,-16,-2,4,-2,4,2,-16,2);
         line(umber,-15,0,3,0);
         for(let i=-12;i<=0;i+=4) line(bronze,i-1,1,i,-1);
-        line(brass,-16,-1,-16,1); line(sun,-16,-1);
+        line(sun,-16,-1,-16,1); line(light,-16,-1);
         poly(ink,2,-5,5,-6,6,6,2,5);
-        line(brass,3,-4,4,4); line(mist,3,-4,4,-5);
+        line(sun,3,-4,4,4); line(mist,3,-4,4,-5); gem(4,0);
     }
-    cloak(move(-5,-23),wind,wave,lift,tuck);
+    const flow=clip==='brake'?index-index%4:index;
+    // No discontinuity in the cloth at the jump apex or in chained cuts.
+    const cycle=attacking||stance||['jump','fall','double_jump'].includes(clip)?t:flow/FRAMES;
+    tails(hip,wind,wave,lift,tuck);
+    scarf(move(-5,-26),wind,cycle,lift,tuck);
     leg(move(4,0),rear,true,ra,rearFold);
     leg(move(-4,0),front,false,fa,frontFold);
     arm(far,farHand,true,reach); glove(farHand,true);
@@ -634,10 +690,11 @@ function pose(clip,index) {
         line(ink,1,2,5,0,5,-1,1,-1);
         line(mist,-1,0,3,0,4,-1); line(light,0,1,3,1);
     }
-    cuirass(hip,lean,back,twist);
+    coat(hip,lean,back,twist);
     const closed=faint || (clip==='hurt' && index<9) || (clip==='bow' && s>.8)
         || (clip==='idle' && index===18);
-    helmet(head,lean*.63+nod,wave,back,closed?'shut':attacking||stance?'focus':'rest');
+    portrait(head,lean*.63+nod,back,closed?'shut':attacking||stance?'focus':'rest',
+        cycle,wind,clip==='death'?1-smooth(min(1,t*1.22)):1,attacking||stance?-142:-102);
     if(!mounted && blade!==undefined) {
         const heat=clip==='charged'?3:clip.startsWith('charge')?floor(t*3):0;
         const flash=attacking?max(0,1-Math.abs(n-6)/1.6):0;
@@ -649,7 +706,7 @@ function pose(clip,index) {
     if(hammer!==undefined) mallet(nearHand,hammer);
     arm(near,nearHand,false,bend); glove(nearHand,false);
     if (['climb','wall','traverse','lever'].includes(clip)) {
-        // Keep the leading forearm readable against the helmet and mantle.
+        // Keep the leading forearm readable against the hair and scarf.
         plate(joint(far,farHand,15,reach),farHand,4,true);
         glove(farHand,false);
         at(farHand);
@@ -674,7 +731,7 @@ function writePNG(path,width,height,pixel) {
     for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
         const rgb=pixel(x,y);
         // Six digits are opaque. A leading alpha byte is used only by
-        // the translucent edge trails so room light shows through.
+        // the translucent soul and blade trails so room light shows through.
         if(rgb) rgba.writeUInt32BE((rgb&0xffffff)*256+((rgb>>>24)||255),(width*4+1)*y+1+x*4);
     }
     writeFileSync(path,Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),

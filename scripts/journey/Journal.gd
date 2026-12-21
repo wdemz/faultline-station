@@ -7,7 +7,10 @@ const GOLD := Color("#f5cf8e")
 const WHITE := Color("#efe7d6")
 const MUTED := Color("#a4b2c3")
 const MINT := Color("#95ded3")
-const TABS := ["背包与合成", "职业与仪式", "圣器回响", "黎明罗盘"]
+const TABS := ["背包与合成", "职业与仪式", "圣器回响", "黎明罗盘", "六陆遗闻"]
+const Atlas = preload("res://scripts/journey/Continents.gd")
+const TAB_WIDTH := 113
+var show_notes := false
 const GOODS := ["ore","wood","herb","tonic"]
 var journey
 var book
@@ -44,6 +47,7 @@ func _page(index: int) -> void:
     Soundscape.cue("accept",-18)
     page = posmod(index,TABS.size())
     row = 0
+    show_notes = false
     feedback = ""
     _rebuild()
 
@@ -64,7 +68,15 @@ func _rebuild() -> void:
                 lines.append(key+"   "+Layout.NAMES[key]+("   ◆" if key in book.records else "   ◇"))
         3:
             for key in book.WAYPOINTS:
-                lines.append(book.WAYPOINTS[key] + ("   ◆" if key in book.visited else "   · 未到达"))
+                var label: String = book.WAYPOINTS[key]
+                if key == "abyss" and journey.level.cellar_waypoint_active():
+                    label += " · 地窖"
+                lines.append(label + ("   ◆" if key in book.visited else "   · 未到达"))
+            if book.gallery_open(): lines.append("白石医室  ·  高廊   ◆")
+        4:
+            for i in 6:
+                lines.append(Atlas.NAMES[i] + ("    ◆" if i in book.leaves else "    ◇"))
+            if book.concord: lines.append("桥上的回信    ◆")
     for i in lines.size():
         var step := 18 if lines.size() > 8 else 27
         boxes.append(Rect2(37,84 + i*step,180,step-1))
@@ -75,8 +87,10 @@ func _input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
         var at := get_local_mouse_position()
         var click: bool = event is InputEventMouseButton and event.pressed
-        if click and at.y > 45 and at.y < 78 and at.x >= 36 and at.x < 604:
-            _page(int((at.x-36)/142))
+        if click and at.y > 45 and at.y < 78 and at.x >= 36 and at.x < 36+TAB_WIDTH*TABS.size():
+            _page(int((at.x-36)/TAB_WIDTH))
+        if click and page==4 and Rect2(235,80,365,224).has_point(at):
+            _act(false)
         for i in boxes.size():
             if boxes[i].has_point(at):
                 _select(i)
@@ -110,6 +124,7 @@ func _select(i: int) -> void:
     if i != row:
         Soundscape.cue("tick",-21)
         row = i
+        show_notes = false
         feedback = ""
         queue_redraw()
 
@@ -135,9 +150,11 @@ func _act(sell: bool) -> void:
                 journey.level._refresh_pause_abilities()
                 feedback = "当前职业  ·  " + book.CLASSES[book.role]
         3:
-            feedback = journey.travel(book.WAYPOINTS.keys()[row])
+            feedback = journey.travel(book.destinations()[row])
             if feedback.is_empty():
                 return
+        4:
+            if row in book.leaves: show_notes = not show_notes
     _rebuild()
 
 func _text(x: int, y: int, copy: String, color := WHITE, px := 13) -> void:
@@ -154,11 +171,11 @@ func _draw() -> void:
         if k >= book.records.size(): Style.gem(self,at,2.8,Style.INK,1.5)
     _text(342,34,book.time_text()+"     银币 %d     Esc  关闭" % book.coins,MUTED,12)
     for i in TABS.size():
-        var x := 36+i*142
-        draw_rect(Rect2(x,46,141,28),Color("#0e1725"))
+        var x := 36+i*TAB_WIDTH
+        draw_rect(Rect2(x,46,TAB_WIDTH-1,28),Color("#0e1725"))
         if i == page:
-            Style.select(self,Rect2(x,46,141,28))
-        Style.caption(self,TABS[i],x+70,65,14,GOLD if page == i else MUTED)
+            Style.select(self,Rect2(x,46,TAB_WIDTH-1,28))
+        Style.caption(self,TABS[i],x+56,65,14,GOLD if page == i else MUTED)
     for i in lines.size():
         if i == row:
             Style.fade(self,boxes[i],Color("#73503d"),Color("#75513700"))
@@ -167,14 +184,18 @@ func _draw() -> void:
         if page == 2:
             var key: String = book.RECORDS.keys()[i]
             RelicArt.icon(self,key,Vector2(204,boxes[i].get_center().y),MINT if key in book.records else Style.BRASS)
+        if page == 4:
+            Atlas.emblem(self,i,Vector2(194,boxes[i].get_center().y),Atlas.COLORS[i] if i<6 else GOLD)
     draw_line(Vector2(230,86), Vector2(230,299),Color("#35445b"))
     match page:
         0: _inventory()
         1: _profession()
         2: _record()
         3: _compass()
+        4: _continent()
     draw_line(Vector2(36,308), Vector2(604,308),Color("#655742"))
-    var action: String = ["E  使用或合成" if row<4 else "E  买入     X  卖出","E  确认","查阅圣器记录","E  传送"][page]
+    var action: String = ["E  使用或合成" if row<4 else "E  买入     X  卖出","E  确认","查阅圣器记录","E  传送",
+        ("E  读原文" if show_notes else "E  读考据") if row in book.leaves else "N  在遗物旁查验"][page]
     _text(39,331,feedback if feedback else "A / D  翻页     W / S  选择     "+action+"     B  返回",MINT if feedback else MUTED,12)
 
 func _inventory() -> void:
@@ -237,7 +258,12 @@ func _record() -> void:
 
 func _compass() -> void:
     _text(250,108,"黎明罗盘",GOLD,18)
-    _text(250,136,"E  返回已抵达的区域入口，可补寻遗落的圣器。",MUTED,12)
+    var hint_travel := "E  返回已抵达的区域，可补寻遗落的圣器。"
+    if book.destinations()[row] == "ward":
+        hint_travel = "E  回到医室。向左几步可登上玫瑰高廊。"
+    if book.destinations()[row] == "abyss" and "abyss" in book.visited:
+        hint_travel = "E  直达地窖灯火旁，楼梯可返回剧场上层。" if journey.level.cellar_waypoint_active() else "E  返回剧场上层。点亮地窖灯火后可直达下层。"
+    _text(250,136,hint_travel,MUTED,12)
     _text(250,164,"◆    黎明罗盘    /    开启化神桥",MINT)
     var i := 0
     for id in book.ARTIFACTS:
@@ -250,4 +276,35 @@ func _compass() -> void:
     elif book.records.size() == 12:
         hint = "十二圣器齐聚，在桥心按 F 挑战第十三席。"
     _text(250,279,hint,GOLD,12)
+
+func _continent() -> void:
+    var final := row == 6
+    var found: bool = final or row in book.leaves
+    var tint: Color = GOLD if final else Atlas.COLORS[row]
+    _text(49,292,"遗物    %d / 6" % book.leaves.size(),GOLD,13)
+    _text(250,107,"桥上的回信" if final else Atlas.NAMES[row],tint,19)
+    _text(250,132,"小满的夜话" if final else (Atlas.ITEMS[row] + ("    /    行记批注" if show_notes else "")),MUTED,12)
+    var p := Vector2(563,112)
+    Style.dial(self,p,27,Color(tint,.55))
+    draw_circle(p,18,Style.INK)
+    Atlas.emblem(self,row,p,tint)
+    var body: Array
+    if final:
+        body = ["小满  「一封给下一家人，一封给回不了家的兵。","你有没有发现？神龛里只留半截灯芯，龙也只守","一片土地。天神、魔神和龙，多半都留了一手。","可那封种子信，连最后一粒也写清了给谁。」","桥下漂来六盏灯。你在第七盏上写下自己的名字。"]
+    elif found:
+        body = Atlas.NOTES[row] if show_notes else Atlas.LETTERS[row]
+    else:
+        body = ["小满在地图边写下了一行字。", "「"+Atlas.HINTS[row]+"。」", "", "找到悬着这枚纹章的遗物，站稳后按 N。"]
+    for i in body.size():
+        var line: String = body[i]
+        var px := 13 if font.get_string_size(line,0,-1,13).x < 349 else 12
+        _text(249,158+i*21,line,WHITE,px)
+    draw_line(Vector2(249,257),Vector2(594,257),Color("#455164"))
+    var tail := "六件遗物集齐后，去化神桥外的灯台。"
+    if row == 0 and found:
+        tail = "P  留灯  ·  30 法力回复一格生命  ·  " + ("可用" if book.prayer_wait<=0 else "%d 秒" % ceili(book.prayer_wait))
+        _text(250,296,"教堂侧门已开，罗盘可直达白石医室。",GOLD,11)
+    elif row == 1 and found: tail = "断缰已离开沃恩科，无法借用九级龙的力量。"
+    elif book.concord: tail = "六陆遗闻已汇齐。三扇门仍由你选择。"
+    _text(250,279,tail,MINT,12)
 

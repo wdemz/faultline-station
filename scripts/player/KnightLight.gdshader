@@ -9,19 +9,8 @@ void vertex() {
 
 void fragment() {
     vec4 ink = texture(TEXTURE, UV);
-    // Only the four cloth swatches from build_knight.mjs carry the soul glow.
-    // Reflections and echoes use the unlit atlas, including its original mantle.
-    ivec3 swatch = ivec3(round(ink.rgb * 255.0));
-    float pulse = 0.5 + 0.5 * sin(TIME * 3.0 - UV.y * 220.0);
-    if (swatch == ivec3(68, 25, 40)) {
-        ink.rgb = vec3(0.06, 0.16, 0.25);
-    } else if (swatch == ivec3(121, 37, 46)) {
-        ink.rgb = vec3(0.04, 0.34, 0.45);
-    } else if (swatch == ivec3(166, 58, 55)) {
-        ink.rgb = vec3(0.10, 0.64, 0.68) + pulse * vec3(0.0, 0.12, 0.14);
-    } else if (swatch == ivec3(218, 96, 67)) {
-        ink.rgb = vec3(0.30 + pulse * 0.38, 0.97, 0.96);
-    }
+    float soul = smoothstep(0.18, 0.60, min(ink.g, ink.b) - ink.r);
+    float pulse = 0.5 + 0.5 * sin(TIME * 5.0);
     float light = dot(ink.rgb, vec3(0.299, 0.587, 0.114));
     float sky = 1.0 - texture(TEXTURE, UV - vec2(0.0, TEXTURE_PIXEL_SIZE.y)).a;
     // Sample in screen direction so the cool rim stays put when facing flips.
@@ -33,5 +22,6 @@ void fragment() {
     ink.rgb *= mix(vec3(1.0), bounce, 0.14 * light);
     ink.rgb += (vec3(0.10, 0.21, 0.24) * rim + bounce * warm * 0.19)
         * (1.0 - light) * (1.0 - sky * 0.65);
+    ink.rgb += soul * vec3(0.09 + pulse * 0.15, 0.12, 0.12);
     COLOR = ink * tint;
 }

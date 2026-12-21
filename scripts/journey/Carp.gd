@@ -5,9 +5,10 @@ const WORDS := {
     "S3":["我叫小满。刚才那声钟，我的鳞片还在响呢。","慢点走。我会游，可你不会飞了。"],
     "01":["水里的你慢了一拍。瞧，我的倒影就很听话。","蓝球碎了，水面就能载我们上去了。"],
     "01_02":["我数过了，回廊里的脚步声比咱们多一双。","你走慢点。我想听听它什么时候停。"],
-    "02":["彩窗把你照成了好多颜色。青的那块像我。","上面那根绳子在晃，去看看？"],
+    "02":["窗边的门从里面锁上了。去医室找另一头吧。","上面那根绳子在晃，去看看？"],
+    "rose_gallery":["先跳到最高处，等我追上你，再跳一次！","神龛上的灯只亮了一半。另一半，留给谁呢？"],
     "02_03":["嘘，有人在弹琴。别踩错了拍子。"],
-    "04":["那只蝴蝶也迷路了吗？","它想带你去的地方，我也想去。"],
+    "04":["病床左边有扇通往高廊的门，门后有钟声。","那只蝴蝶也迷路了吗？"],
     "S1":["这一圈走完，我就能咬到自己的尾巴了。","半路有扇小门，进去歇会儿吧。"],
     "S4":["你闭会儿眼，我替你守着灯。"],
     "05":["每一滴雨都想回家。我能听见。","等雨停了，咱们再来走一遍吧。"],
@@ -74,6 +75,8 @@ func _unhandled_input(event: InputEvent) -> void:
     if j.rite>=0 or j.foe or level.finished or level.transferring: return
     var room: String = level.current_room()
     var lines: Array = WORDS.get(room,["往前走吧，我会跟上。","有空的话，再陪我听一次钟吧。"])
+    if room in ["02","04","rose_gallery"] and j.book.gallery_open():
+        lines = ["我从医室追着你的灯火游回来，居然又到了教堂。"]
     if room == "10" and "10" in j.book.records:
         lines = ["刚才飞出去的最后一盏灯，比别的都大。你说，会是他吗？"]
     if room == "S3" and level.progress.get("tide_bridge") == true and level.progress.get("tide_wind") == true and level.progress.get("tide_tower") == true:

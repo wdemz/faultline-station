@@ -31,6 +31,9 @@ var items := {}
 var bag := {}
 var records: Array = []
 var visited: Array = []
+var leaves: Array[int] = []
+var concord := false
+var prayer_wait := 0.0
 var roles := [0]
 var role := 0
 var divine := false
@@ -41,6 +44,14 @@ var pool := Pool.new()
 var cooldown := [0.0, 0.0, 0.0, 0.0, 0.0]
 var guard := 0.0
 var haste := 0.0
+
+func gallery_open() -> bool:
+    return 0 in leaves
+
+func destinations() -> Array:
+    var ids := WAYPOINTS.keys()
+    if gallery_open(): ids.append("ward")
+    return ids
 
 func _init() -> void:
     for row: Dictionary in Config.read("res://config/progression_items.json").items:
@@ -63,7 +74,12 @@ func restore(raw: Variant, section: String) -> void:
         if s.get("records") is Array and key in s.records:
             records.append(key)
     # Pre-journal saves had one-way exits and no list of visited areas.
-    var legacy_route := ["sky_belfry","S3","01","heaven","S1","S4","mortal","06_07",
+    if s.get("leaves") is Array:
+        for i in 6:
+            if s.leaves.has(i) or s.leaves.has(float(i)): leaves.append(i)
+    concord = leaves.size()==6 and s.get("concord")==true
+    prayer_wait = _number(s.get("prayer_wait"),0,30)
+    var legacy_route := ["sky_belfry","S3","01","heaven","rose_gallery","S1","S4","mortal","06_07",
         "workshop","clinic","S2","abyss","return","bridge_gate","B2","E1","E2","E3"]
     for key in WAYPOINTS:
         var old_stop := not s.has("visited") and legacy_route.find(key) <= legacy_route.find(section)
@@ -91,6 +107,7 @@ func restore(raw: Variant, section: String) -> void:
 
 func snapshot() -> Dictionary:
     return {"bag":bag, "records":records, "visited":visited, "roles":roles, "role":role,
+        "leaves":leaves, "concord":concord, "prayer_wait":prayer_wait,
         "divine":divine, "unbound":unbound, "period":period, "coins":coins, "stamina":pool.stamina, "mana":pool.mana,
         "cooldown":cooldown, "guard":guard, "haste":haste}.duplicate(true)
 

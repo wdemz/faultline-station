@@ -201,13 +201,18 @@ func _checkpoint_position() -> Vector2:
             return Config.point(entry["position"])
     return Config.point(data["spawn"])
 
-func _respawn_after_death() -> void:
+func _death_destination() -> Vector2:
     if hud.descent_labels:
         hud.show_notice("失去意识", "返回本区域的存档点或入口。")
     else:
         hud.show_notice("Signal lost", "Reconnecting at the last beacon.")
+    return _checkpoint_position()
+
+func _respawn_after_death() -> void:
+    # Resolve before the defeated encounter releases its camera and leaves the scene.
+    var destination := _death_destination()
     await get_tree().create_timer(player.tuning["death_delay"], false).timeout
-    player.respawn(_checkpoint_position())
+    player.respawn(destination)
 
 ## Draw geometric markers and centered navigation labels.
 func _marker(parent: Node2D, size: Vector2, tint: Color) -> Polygon2D:

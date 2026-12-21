@@ -8,10 +8,9 @@ uniform float duel = 0.0;
 // World coordinates of the top-left pixel, camera scale, and walking plane.
 uniform vec4 view_floor = vec4(0.);
 uniform float clock = 0.;
-uniform float polish = 0.;
+uniform float wet_paving = 0.0;
+uniform vec2 shelter_edge = vec2(0.0, 1.0);
 uniform bool water = false;
-uniform bool quay = false;
-uniform bool gallery = false;
 
 float grit(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031,.11369,.13787));
@@ -19,19 +18,13 @@ float grit(vec2 p) {
     return fract((q.x+q.y)*q.z);
 }
 
-// Break reflections into short horizontal facets. Local stone, rain and sand
-// keep different amounts of the reflected colour. Never refract the actor.
-vec3 floor_light(vec3 paint, vec2 p, float depth, vec2 uv, vec2 texel) {
-    float strength = polish;
-    if (quay) strength *= 1.-smoothstep(940.,1060.,p.x);
-    if (gallery) {
-        float sand = 1.-smoothstep(225.,350.,abs(p.x-1408.));
-        strength *= 1.-sand*.91;
-    }
+// Reflections break on the cobbles and fade into the sheltered entrance.
+vec3 rain_sheen(vec3 paint, vec2 p, float depth, vec2 uv, vec2 texel) {
+    float strength = wet_paving * (1.0 - smoothstep(shelter_edge.x, shelter_edge.y, p.x));
     float grain = grit(vec2(floor(p.x*.13),p.y));
     float wave = sin(p.y*1.7 + clock*3.3 + sin(p.x*.048 + clock)) +
                  .65*sin(p.y*.72 - clock*2.3 + p.x*.031);
-    float jitter = (grain-.5)*3. + wave*(water ? 2.7 : 1.3);
+    float jitter = (grain-.5)*3. + wave*1.3;
     vec2 delta = vec2(round(jitter), -depth*2.65 + round(wave*1.4));
     vec2 mirror = uv + delta*texel/view_floor.z;
     vec3 reflected = texture(scene, mirror).rgb;
@@ -76,8 +69,8 @@ void fragment(){
     if (descent) {
         vec2 pixel = floor(view_floor.xy + uv/SCREEN_PIXEL_SIZE*view_floor.z);
         float h = pixel.y-view_floor.w;
-        if (polish > 0. && h > 0. && h < 67.)
-            c = floor_light(c,pixel,h,uv,SCREEN_PIXEL_SIZE);
+        if (wet_paving > 0.0 && pixel.x < shelter_edge.y && h > 0.0 && h < 67.0)
+            c = rain_sheen(c,pixel,h,uv,SCREEN_PIXEL_SIZE);
         if (water) c = hall_light(c,pixel,h);
         // Pull soft backgrounds and crisp foregrounds onto the same tonal scale.
         vec2 dx = vec2(SCREEN_PIXEL_SIZE.x,0.);

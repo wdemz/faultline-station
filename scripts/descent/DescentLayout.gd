@@ -34,12 +34,19 @@ const HEAVEN_CLOISTER_DOOR_X := ROOM_WIDTH + 26
 const CHURCH_LIFT_ENTRY := "hall_lift"
 const CHURCH_LIFT_FEET := Vector2(ROOM_STRIDE + ROOM_WIDTH * 0.5, FLOOR * 0.25)
 const CHURCH_TREASURY_ENTRY := "treasury_circle"
+const GALLERY := "rose_gallery"
+const GALLERY_CHURCH := "gallery_church"
+const GALLERY_WARD := "gallery_ward"
+const GALLERY_WEST_X := ROOM_STRIDE + 505
+const GALLERY_ALTAR := Vector2(480,176)
 const CHURCH_TREASURY_X := ROOM_STRIDE + ROOM_WIDTH * 0.5
 const CHURCH_OVERVIEW_TOP := -180
 const ANATOMY_X := 3 * ROOM_STRIDE
 const ANATOMY_WIDTH := 832
 const ANATOMY_SLAB := Rect2i(ANATOMY_X + 256, FLOOR, 128, FOUNDATION_DEPTH)
 const ANATOMY_CELLAR := "anatomy_cellar"
+const CELLAR_CHECKPOINT := "地窖灯火"
+const CELLAR_LAMP_X := ANATOMY_X + 390
 const CELLAR_TOP := 352
 const CELLAR_FLOOR := CELLAR_TOP + FLOOR
 const CELLAR_BOTTOM := CELLAR_TOP + 360
@@ -58,9 +65,12 @@ const ARCADE_ENTRANCE_X := TREASURY_START_X - PASSAGE_WIDTH / 2
 const ARCADE_CAMERA_RIGHT := TREASURY_START_X + 128
 const TREASURY_DOOR_X := TREASURY_START_X + TREASURY_WIDTH
 const INFIRMARY_START := 3 * ROOM_STRIDE + TREASURY_EXTRA_WIDTH
+const GALLERY_EAST_X := INFIRMARY_START + 310
 const THEATRE_THRESHOLD_X := ROOM_STRIDE
 const THEATRE_HALL_RIGHT_X := THEATRE_THRESHOLD_X + ROOM_WIDTH
 const THEATRE_EXTERIOR_X := ROOM_WIDTH - 88
+const THEATRE_PORCH_DRY_X := THEATRE_EXTERIOR_X + 400
+const THEATRE_PORCH_DRY_BLEND := 72
 const THEATRE_EXTERIOR_CAMERA_RIGHT := THEATRE_EXTERIOR_X + 720
 const THEATRE_ENTRY_X := THEATRE_EXTERIOR_X + 514
 const THEATRE_RETURN_X := THEATRE_THRESHOLD_X + 52
@@ -94,6 +104,7 @@ const SHAFT_TURNS := 3
 const SHAFT_SHRINE_DOOR := Vector2(ROOM_WIDTH * 0.5 + SHAFT_RADIUS,
     (SHAFT_ENTRY.position.y + SHAFT_FLOOR.position.y) * 0.5)
 const NAMES := {
+    GALLERY:"玫瑰高廊",
     HEAVEN_HALL: "走廊", "02": "教堂", "03": "赐器室", "04": "医室",
     "05": "长街", "06": "剧院", "07": "钟表工坊", "08": "诊所",
     "09": "赌坊", "10": "斗兽场", "11": "祭坛", "12": "解剖剧场",
@@ -123,7 +134,7 @@ const CHAPTER := {
 }
 const FAR := {"heaven": "F1", "mortal": "F2", "abyss": "F3", "bridge": "F_bridge"}
 const ROOMS := [BELFRY, "S3", HEAVEN_HALL, "heaven", "S1", "S4", "mortal", THEATRE_BACKSTAGE, "S2", "abyss",
-    WORKSHOP, CLINIC, "return", "bridge_gate", "B2", "E1", "E2", "E3"]
+    WORKSHOP, CLINIC, "return", "bridge_gate", "B2", "E1", "E2", "E3", GALLERY]
 
 
 static func build(key: String, entry: String, _profession_id := "knight") -> Dictionary:
@@ -148,6 +159,15 @@ static func build(key: String, entry: String, _profession_id := "knight") -> Dic
     var ending_message := ""
     var passage_barriers: Array[int] = []
     match key:
+        GALLERY:
+            realm = "heaven"
+            material = realm
+            width = 960
+            spawn.x = 128 if entry == GALLERY_CHURCH else 832
+            ground = [_rect(0,FLOOR,width,80)]
+            var west := _gate(76,FLOOR,"heaven",GALLERY_CHURCH,"W  回到教堂",98)
+            west["rose_latch"] = true
+            routes = [west, _gate(884,FLOOR,"heaven",GALLERY_WARD,"W  回到医室",98)]
         "B1":
             # The original bridge composition is still available in the art preview.
             width = WIDE_WIDTH
@@ -309,7 +329,7 @@ static func build(key: String, entry: String, _profession_id := "knight") -> Dic
                 _rect(ABYSS_ROOM_END, CELLAR_FLOOR, ABYSS_LOOP_PASSAGE_WIDTH, FOUNDATION_DEPTH),
             ])
             passages.append({"id": ABYSS_LOOP_PASSAGE, "x": ABYSS_ROOM_END, "floor": CELLAR_FLOOR})
-            checkpoints.append(_checkpoint("地窖灯火", ANATOMY_X + 390, CELLAR_FLOOR))
+            checkpoints.append(_checkpoint(CELLAR_CHECKPOINT, CELLAR_LAMP_X, CELLAR_FLOOR))
             var stairs := _passage_door(CELLAR_STAIRS_X, Vector2i(ANATOMY_X + 448, FLOOR),
                 key, "W  返回解剖剧场", 96.0)
             stairs["floor"] = CELLAR_FLOOR
@@ -321,6 +341,14 @@ static func build(key: String, entry: String, _profession_id := "knight") -> Dic
             spawn = CHURCH_LIFT_FEET - Vector2(0, CHECKPOINT_HEIGHT)
         elif entry == CHURCH_TREASURY_ENTRY:
             spawn = Vector2(CHURCH_TREASURY_X, FLOOR - CHECKPOINT_HEIGHT)
+        elif entry == GALLERY_CHURCH:
+            spawn.x = GALLERY_WEST_X - 60
+        elif entry == GALLERY_WARD:
+            spawn.x = GALLERY_EAST_X + 60
+        var west := _gate(GALLERY_WEST_X,FLOOR,GALLERY,GALLERY_CHURCH,"W  登上玫瑰高廊",108)
+        west["rose_latch"] = true
+        routes.append(west)
+        routes.append(_gate(GALLERY_EAST_X,FLOOR,GALLERY,GALLERY_WARD,"W  登上玫瑰高廊",112))
         routes.append(_gate(HEAVEN_CLOISTER_DOOR_X, FLOOR, HEAVEN_HALL, "cloister", "W  返回走廊"))
         passage_barriers = [TREASURY_START_X, TREASURY_DOOR_X]
         routes.append(_passage_door(ARCADE_ENTRANCE_X, Vector2i(TREASURY_ARCH_X, FLOOR),

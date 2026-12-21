@@ -38,6 +38,7 @@ var time := 0.0
 var flash := 0.0
 var bloom: Texture2D
 var reference: Vector2
+var phase_origin: float
 var body := Node2D.new()
 var sway := 0.0
 var chime := false
@@ -46,6 +47,7 @@ var rang := -5.0
 
 func setup(at: Vector2, drop: float, color: Color, glow: Texture2D) -> void:
     reference = at
+    phase_origin = at.x
     length = drop
     anchor = at - Vector2(0,drop)
     position = anchor
@@ -63,11 +65,11 @@ func step(dt: float, seconds: float) -> void:
     time = seconds
     flash = maxf(0,flash-dt*1.65)
     # Limit the integration step on a slow frame. Short suspensions swing faster.
-    var drive := sin(time*1.92+reference.x*.16)*.039+sin(time*3.1)*.012
+    var drive := sin(time*1.92+phase_origin*.16)*.039+sin(time*3.1)*.012
     var delta := minf(dt,.05)
     velocity += ((drive-angle)*(1340./length)-velocity*1.28)*delta
     angle = clampf(angle+velocity*delta,-.39,.39)
-    sway = sin(time*3.3+reference.x)*2+velocity*6
+    sway = sin(time*3.3+phase_origin)*2+velocity*6
     if floori(time*24)!=floori((time-dt)*24):
         body.position = (Vector2(sin(angle),cos(angle))*length).round()
         queue_redraw()
@@ -92,7 +94,7 @@ func _draw() -> void:
         draw_rect(Rect2(p-Vector2(1,0),Vector2(3,1)),BRASS)
         draw_rect(Rect2(p-Vector2(1,-1),Vector2(1,2)),BRONZE)
         if i%24==0: draw_rect(Rect2(p,Vector2(1,1)),GOLD)
-    var power := .73+.08*sin(time*4.1+reference.x)+.04*sin(time*7.4)+flash*.35
+    var power := .73+.08*sin(time*4.1+phase_origin)+.04*sin(time*7.4)+flash*.35
     var extent := Vector2(52,65)*power
     draw_texture_rect(bloom,Rect2(end-extent,extent*2),false,Color(hue,.46*power))
     if chime:

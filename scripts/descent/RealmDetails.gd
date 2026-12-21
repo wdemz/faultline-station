@@ -9,7 +9,7 @@ const HONEY := Color("#ff9e3d")
 const FIRE := Color("#ff624c")
 const GOLD := Color("#ffe499")
 const INK := Color("#0c1024")
-const POLISH := {"01":.60,"heaven":.38,"mortal":.54,"06_07":.24,"workshop":.22,"clinic":.32,"abyss":.42}
+const RAIN_SHEEN := 0.22
 var lights
 var level
 var actor
@@ -17,6 +17,7 @@ var lens: ShaderMaterial
 var section: String
 var lamps: Array[Lamp] = []
 var bells: Array[Lamp] = []
+var loop_lamps: Dictionary[Lamp, Lamp] = {}
 var border := Border.new()
 var last_foot := Vector2.ZERO
 var stride := 0.0
@@ -38,8 +39,11 @@ func setup(parent) -> void:
     name = "RealmDetails"
     texture_filter = TEXTURE_FILTER_NEAREST
     lens.set_shader_parameter("water",section=="01")
-    lens.set_shader_parameter("quay",section=="mortal")
-    lens.set_shader_parameter("gallery",section=="abyss")
+    if section == "mortal":
+        lens.set_shader_parameter("wet_paving", RAIN_SHEEN)
+        lens.set_shader_parameter("shelter_edge", Vector2(
+            Layout.THEATRE_PORCH_DRY_X,
+            Layout.THEATRE_PORCH_DRY_X + Layout.THEATRE_PORCH_DRY_BLEND))
     tint = {"heaven":SKY,"abyss":FIRE}.get(level.data.realm,HONEY)
     # Anchor positions are in the same coordinates as the painted arches.
     match section:
@@ -86,9 +90,12 @@ func setup(parent) -> void:
         "abyss":
             for x in [151,496,802,924,1276,1540,1796,2115,2317,2675,2950,3149,3504,3891]:
                 _hang(x,Layout.CELLAR_TOP+102+(x%41),SKY)
-            for base in [-Layout.ABYSS_LOOP_PASSAGE_WIDTH,Layout.ABYSS_ROOM_END]:
-                _hang(base+261,440,SKY)
-                _hang(base+574,440,SKY)
+            for offset in [261, 574]:
+                var left := _hang(-Layout.ABYSS_LOOP_PASSAGE_WIDTH + offset, 440, SKY)
+                var right := _hang(Layout.ABYSS_ROOM_END + offset, 440, SKY)
+                right.phase_origin = left.phase_origin
+                loop_lamps[left] = right
+                loop_lamps[right] = left
             _hang(3370,98,HONEY)
             _hang(3807,98,HONEY)
     add_child(border)
@@ -99,7 +106,7 @@ func setup(parent) -> void:
 func _wire_y(x: int) -> float:
     return roundf(9+45*sin((x-119)*PI/407.0))
 
-func _hang(x: int, y: float, color: Color, chain := 0.0) -> void:
+func _hang(x: int, y: float, color: Color, chain := 0.0) -> Lamp:
     var lamp := Lamp.new()
     add_child(lamp)
     var drop := chain
@@ -111,12 +118,19 @@ func _hang(x: int, y: float, color: Color, chain := 0.0) -> void:
             drop -= Layout.CELLAR_TOP
     lamp.setup(Vector2(x,y),drop,color,lights.glow)
     lamps.append(lamp)
+    return lamp
+
+
+func _excite_lamp(lamp: Lamp, force: float) -> void:
+    lamp.excite(force)
+    if loop_lamps.has(lamp):
+        loop_lamps[lamp].excite(force)
 
 func _gust(bounds: Rect2) -> void:
     if level.transferring: return
     for lamp in lamps:
         if lamp.visible and bounds.grow(89).has_point(lamp.reference):
-            lamp.excite(actor.facing*.96)
+            _excite_lamp(lamp, actor.facing * 0.96)
             if lamp.chime and bounds.grow(32).has_point(lamp.reference):
                 _ring(lamp,true)
 
@@ -140,7 +154,8 @@ func _active() -> bool:
     return not level._treasury_view and not level.transferring and actor.health>0 and not level.finished
 
 func _wet(at: Vector2) -> bool:
-    return section=="01" or (section=="mortal" and at.x<Layout.THEATRE_THRESHOLD_X)
+    var dry_edge := Layout.THEATRE_PORCH_DRY_X + Layout.THEATRE_PORCH_DRY_BLEND * 0.5
+    return section == "01" or (section == "mortal" and at.x < dry_edge)
 
 func _wake(p: Vector2, weight: float) -> void:
     if not wakes.is_empty() and time-wakes.back().birth<.07: return
@@ -153,7 +168,7 @@ func _wake(p: Vector2, weight: float) -> void:
     for lamp in lamps:
         var dist := p.distance_to(lamp.reference)
         if lamp.visible and dist<227:
-            lamp.excite(signf(lamp.reference.x-p.x)*weight*.72*(1.-dist/227.))
+            _excite_lamp(lamp, signf(lamp.reference.x - p.x) * weight * 0.72 * (1.0 - dist / 227.0))
 
 func advance(delta: float) -> void:
     time = lights.clock
@@ -161,11 +176,7 @@ func advance(delta: float) -> void:
     var canvas := get_canvas_transform().affine_inverse()
     var plane := float(Layout.HEAVEN_HALL_FLOOR if section=="01" else Layout.FLOOR)
     if section=="abyss" and eye.y>350: plane = Layout.CELLAR_FLOOR
-    var polish: float = POLISH.get(section,0.)
-    if level._treasury_view or (section=="abyss" and eye.y<=350):
-        polish = 0.
     lens.set_shader_parameter("view_floor",Vector4(canvas.origin.x,canvas.origin.y,canvas.x.x,plane))
-    lens.set_shader_parameter("polish",polish)
     lens.set_shader_parameter("clock",time)
     var foot := _foot()
     if not script_ready:
@@ -177,22 +188,27 @@ func advance(delta: float) -> void:
         burst_origin = foot
         pulse = 1.
         for lamp in lamps:
-            if lamp.visible: lamp.excite(.95*signf(lamp.reference.x-foot.x))
+            if lamp.visible: _excite_lamp(lamp, 0.95 * signf(lamp.reference.x - foot.x))
     last_echo = lights.echo_count
     var half_view := get_viewport_rect().size*.5*canvas.x.x
     modulate.a = 1.-.34*lights.combat
     for lamp in lamps:
         var d := (lamp.reference-eye).abs()
         lamp.visible = d.x<half_view.x+100 and d.y<half_view.y+124 and not level._treasury_view
-        if section=="mortal" and _wet(lamp.reference)!=_wet(foot):
-            lamp.visible = false
+        if section == "mortal":
+            var lamp_outside := lamp.reference.x < Layout.THEATRE_THRESHOLD_X
+            var actor_outside := foot.x < Layout.THEATRE_THRESHOLD_X
+            lamp.visible = lamp.visible and lamp_outside == actor_outside
         if lamp.chime:
             var distance := lamp.reference.distance_to(foot-Vector2(0,54))
             if distance>85.: lamp.armed = true
             if distance<64. and lamp.armed and _active():
                 lamp.armed = false
                 _ring(lamp,false)
-        if lamp.visible: lamp.step(delta,time)
+        # Advance both copies during the wrap so a lit or swinging lantern
+        # is already in the same state when its other copy comes into view.
+        if lamp.visible or loop_lamps.has(lamp):
+            lamp.step(delta, time)
     var travel := foot.distance_to(last_foot)
     if _active() and travel<32. and actor.is_grounded():
         stride += travel

@@ -11,6 +11,7 @@ const PLACES := [
     ["08","clinic",236,270], ["12","abyss",Layout.ANATOMY_X+172,270],
     ["11","abyss",2395,622], ["10","abyss",1307,622],
     ["09","abyss",199,622], ["bridge_gate","bridge_gate",285,270],
+    [Layout.GALLERY,Layout.GALLERY,480,270], ["S4","S4",204,558],
     ["S1","S1",Layout.SHAFT_ENTRY_X,77], ["S2","S2",Layout.SHAFT_ENTRY_X,77],
 ]
 var selection := 0
@@ -25,6 +26,7 @@ static func state(index: int) -> Dictionary:
         "position":[item[2],item[3]], "scene_preview":true, "belfry_bell_rung":true}
     if item[3]>400: data.anatomy_floor_broken = true
     if item[0]=="06": data.theatre_curtain_open = true
+    if item[0]==Layout.GALLERY: data.abilities = ["double_jump"]
     if item[0]=="S3":
         for key in preload("res://scripts/levels/BelfryShoal.gd").KEYS:
             data[key] = true
@@ -33,7 +35,7 @@ static func state(index: int) -> Dictionary:
     return data
 
 func _box(i: int) -> Rect2:
-    return Rect2(92+i%2*236,72+floori(i*.5)*29,220,27)
+    return Rect2(92+i%2*236,70+floori(i*.5)*26,220,25)
 
 func _input(event: InputEvent) -> void:
     get_viewport().set_input_as_handled()
@@ -81,6 +83,8 @@ func _draw() -> void:
             Style.dial(self,p,9,tint)
         var title: String = Layout.NAMES[id]
         if id=="bridge_gate": title = "桥门  ·  十二圣器齐聚"
+        if id==Layout.GALLERY: title = "玫瑰高廊  ·  索马瑞"
+        if id=="S4": title = "半圈平台  ·  沃恩科"
         if id=="S1": title = "天界 → 凡间"
         if id=="S2": title = "凡间 → 冥域"
         Style.caption(self,title,box.get_center().x+8,p.y+5,14,tint)
