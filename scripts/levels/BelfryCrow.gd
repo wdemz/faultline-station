@@ -58,11 +58,11 @@ func _start_flight(face_left: bool) -> void:
 func _fly_arc(progress: float, start: Vector2, finish: Vector2) -> void:
     var point := start.lerp(finish, progress)
     point.y -= sin(progress * PI) * flight_lift
-    position = point.round()
+    position = point.round() + Vector2(get_meta(&"pcg_shift",Vector2.ZERO))
 
 
 func _land() -> void:
-    position = _perch
+    position = _perch + Vector2(get_meta(&"pcg_shift",Vector2.ZERO))
     _flying = false
     _animation_time = idle_phase
     flip_h = flight_offset.x < 0

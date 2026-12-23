@@ -125,9 +125,10 @@ func _ring_bell() -> void:
         crow.scatter()
     var direction := -1.0 if player.global_position.x <= bell.global_position.x else 1.0
     _bell_swing = create_tween().set_trans(Tween.TRANS_SINE)
-    _bell_swing.tween_property(bell, "rotation_degrees", direction * 28.0, 0.14)
+    var rest := float(bell.get_meta(&"pcg_angle",0.0))
+    _bell_swing.tween_property(bell, "rotation_degrees", rest + direction * 28.0, 0.14)
     for angle in [-25.0, 19.0, -13.0, 8.0, -4.0, 0.0]:
-        _bell_swing.tween_property(bell, "rotation_degrees", direction * angle, 0.34)
+        _bell_swing.tween_property(bell, "rotation_degrees", rest + direction * angle, 0.34)
     if progress.get(BELL_RUNG) != true:
         progress[BELL_RUNG] = true
         Soundscape.cue("cloud_song",-11)

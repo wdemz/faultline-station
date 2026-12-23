@@ -51,6 +51,8 @@ var _location_tween: Tween
 var _pause_abilities: Label
 var nearby_route: Dictionary = {}
 var _displayed_room := ""
+var _avatar: Pilgrim
+@export var character_scale_key := ""
 var profession_id := ""
 var _professions: Dictionary = {}
 var _profession_recipes: Dictionary = {}
@@ -196,6 +198,8 @@ func _ready() -> void:
         sprite.texture = PILGRIM_SHEET
         sprite.hframes = 4
     sprite.actor = player
+    _avatar = sprite
+    _set_room_scale(current_room())
     sprite.dust_tint = Color(Layout.PALETTE[data["realm"]], 0.47)
     player.visual.add_child(sprite)
     _base_player_tuning = player.tuning
@@ -373,6 +377,7 @@ func _process(delta: float) -> void:
     var room := current_room()
     if room != _displayed_room:
         _displayed_room = room
+        _set_room_scale(room)
         _show_room_name(room)
     var closest: Dictionary = {}
     var distance_squared := INF
@@ -1128,6 +1133,20 @@ func save_slot() -> String:
     return "descent-preview" if progress.get("scene_preview") == true else "descent"
 
 
+func character_room() -> String:
+    return current_room() if character_scale_key.is_empty() else character_scale_key
+
+
+func _set_room_scale(room: String) -> void:
+    var rooms := Config.read("res://config/character_scales.json")
+    var key := room if character_scale_key.is_empty() else character_scale_key
+    var entry_scale: Variant = rooms.get(key, {}).get("scale", 1.0)
+    var pcg := get_node_or_null("ScenePCG") as ScenePCG
+    if pcg and pcg.edits.has("@avatar/" + key):
+        entry_scale = float(pcg.edits["@avatar/" + key].get("percent", 100)) / 100.0
+    _avatar.room_scale = clampf(float(entry_scale), 0.5, 2.0) if entry_scale is float or entry_scale is int else 1.0
+
+
 func current_room() -> String:
     if section == "abyss":
         var x: float = player.position.x
@@ -1213,6 +1232,7 @@ func _checkpoint_beacon(area: Area2D) -> CanvasItem:
     var shrine := SAVE_SHRINE.instantiate() as Node2D
     shrine.position.y = Layout.CHECKPOINT_HEIGHT
     area.add_child(shrine)
+    PropIndex.mark(shrine,"shrine/"+str(area.position),"存档灯",Rect2(-15,-48,30,50))
     return shrine.get_node("Flame")
 
 

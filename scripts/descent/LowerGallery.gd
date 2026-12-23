@@ -19,6 +19,7 @@ func _ready() -> void:
     position.y = Layout.CELLAR_TOP
     z_index = -8
     texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    _build_bays()
     var paving := Sprite2D.new()
     paving.centered = false
     paving.texture = PAVING
@@ -38,7 +39,21 @@ func _ready() -> void:
 func _bay(x: float, width: float, atlas: Texture2D, cell: int, tint: Color) -> void:
     var half := atlas.get_size() * 0.5
     var tile := Rect2(Vector2(cell % 2, cell / 2) * half, half).grow(-5)
-    draw_texture_rect_region(atlas, Rect2(x, 0, width, SILL), tile, tint)
+    var bay := Sprite2D.new()
+    bay.name = "Bay%d" % int(x)
+    bay.centered = false
+    bay.texture = atlas
+    bay.region_enabled = true
+    bay.region_rect = tile
+    bay.position.x = x
+    bay.scale = Vector2(width,SILL)/tile.size
+    bay.modulate = tint
+    bay.show_behind_parent = true
+    bay.set_meta(&"pcg_surface",true)
+    add_child(bay)
+
+
+func _skirting(x: float,width: float) -> void:
     # Stone skirting follows the back edge of the path, under the column feet.
     draw_rect(Rect2(x, SILL - 5, width, 5), Color("#241323"))
     draw_rect(Rect2(x, SILL - 5, width, 1), Color("#785049"))
@@ -46,7 +61,7 @@ func _bay(x: float, width: float, atlas: Texture2D, cell: int, tint: Color) -> v
         draw_rect(Rect2(joint, SILL - 5, 1, 5), Color("#110e1c"))
 
 
-func _draw() -> void:
+func _build_bays() -> void:
     for x in [-LOOP, END]:
         _bay(x, LOOP, AISLES, 2, Color("#b697b5"))
     _bay(0, WIDTH, ROOMS, 0, Color("#cca9ae"))
@@ -56,3 +71,9 @@ func _draw() -> void:
     _bay(2 * STRIDE, WIDTH, ROOMS, 2, Color("#b697b4"))
     _bay(2 * STRIDE + WIDTH, GAP, AISLES, 1, Color("#a495b3"))
     _bay(Layout.ANATOMY_X, Layout.ANATOMY_WIDTH, CRYPT, 2, Color("#91778f"))
+
+
+func _draw() -> void:
+    for child in get_children():
+        if child.get_meta(&"pcg_surface",false):
+            _skirting(child.position.x,child.region_rect.size.x*child.scale.x)

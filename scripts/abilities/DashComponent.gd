@@ -23,6 +23,7 @@ func apply_motion(player, input: Dictionary) -> bool:
         cooldown = float(params["cooldown"])
         direction = player.facing
         used_in_air = true
+        Soundscape.action("dash", -14)
     if remaining <= 0.0:
         return false
     player.motion_action = &"dash"

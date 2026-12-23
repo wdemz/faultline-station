@@ -81,6 +81,7 @@ func hit(damage: int) -> void:
     if hp <= 0:
         return
     flash = 0.15
+    Soundscape.enemy_hit(room, armor, damage)
     level.journey.spark(position - Vector2(0,43)*scale_factor, armor, damage)
     if armor:
         if damage < 2:

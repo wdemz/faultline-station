@@ -9,6 +9,8 @@ const NIGHT = Color("#111830")
 
 func _ready() -> void:
     z_index = -4
+    _wall(0,260,1350,510)
+    _wall(260,700,0,1377)
     var ledge := StaticBody2D.new()
     ledge.collision_layer = preload("res://scripts/utils/Constants.gd").GROUND
     var shape := CollisionShape2D.new()
@@ -21,10 +23,21 @@ func _ready() -> void:
     add_child(ledge)
     add_child(preload("res://scripts/descent/GalleryLight.gd").new())
 
-func _draw() -> void:
+func _wall(x: int,width: int,u: int,span: int) -> void:
     # Align the open bays with the shrine and keep the closed bays behind both exits.
-    draw_texture_rect_region(MOON,Rect2(0,0,260,368),Rect2(1350,0,510,724))
-    draw_texture_rect_region(MOON,Rect2(260,0,700,368),Rect2(0,0,1377,724))
+    var wall := Sprite2D.new()
+    wall.name = "Gallery%d"%x
+    wall.texture = MOON
+    wall.centered = false
+    wall.region_enabled = true
+    wall.region_rect = Rect2(u,0,span,724)
+    wall.position.x = x
+    wall.scale = Vector2(width,368)/wall.region_rect.size
+    wall.show_behind_parent = true
+    wall.set_meta(&"pcg_surface",true)
+    add_child(wall)
+
+func _draw() -> void:
     draw_rect(Rect2(0,0,960,360),Color("#0c123438"))
     for x in [76,884]:
         var p := Vector2(x,288)

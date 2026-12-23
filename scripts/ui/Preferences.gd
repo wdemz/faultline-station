@@ -1,7 +1,7 @@
 extends Control
 ## The opening screen and pause menu keep their own pause ownership.
 const Style = preload("res://scripts/ui/BelfryStyle.gd")
-const NAMES := ["总音量", "探索音乐", "显示模式", "引魂鱼随行", "完成"]
+const NAMES := ["总音量", "背景音乐", "显示模式", "引魂鱼随行", "完成"]
 var row := 0
 var failed := false
 

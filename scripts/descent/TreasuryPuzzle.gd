@@ -174,6 +174,10 @@ func _update_stage(delta: float) -> void:
         _focus = _stage_focus()
 
 
+func canon_playing() -> bool:
+    return _canon != null and _canon._running
+
+
 func canon_hint() -> String:
     if _canon.visible:
         if _canon.phase == Canon.Phase.INACTIVE:

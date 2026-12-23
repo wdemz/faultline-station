@@ -251,6 +251,8 @@ func _treasury() -> void:
     var room = level._treasury
     _check(room.contains(player.position.x) and not level.transferring, "arrive in treasury")
     await _stand(room.position.x + room.CROWN_PEDESTAL.x)
+    _use(&"interact")
+    _check(room.canon_playing(), "start the optional canon before striking the gear")
     Input.action_press("jump")
     await _attack()
     Input.action_release("jump")

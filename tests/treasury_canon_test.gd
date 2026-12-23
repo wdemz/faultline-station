@@ -72,7 +72,10 @@ func _run() -> void:
     _check(knight.visible and knight.texture == knight.IDLE_SHEET, "knight visible on entry")
     var cell := Vector2i(knight.texture.get_size()) / Vector2i(knight.hframes, knight.vframes)
     var idle: Image = knight.texture.get_image().get_region(Rect2i(Vector2i.ZERO, cell))
-    var height: float = knight.FOOT.y - idle.get_used_rect().position.y
+    # Measure the helmet above the body. The animated soul behind the head
+    # can rise several pixels above the crest without affecting standing height.
+    var helmet := idle.get_region(Rect2i(int(knight.FOOT.x) - 14, 0, 30, cell.y))
+    var height: float = knight.FOOT.y - helmet.get_used_rect().position.y
     var dancer_height: float = (boss.Ballerina.FEET.y - 471) * boss.Ballerina.ART_SCALE * boss.DANCER_SCALE + 5
     _check(absf(height - dancer_height) <= 3.0, "standing heights match, including crest and key")
     _check(boss.phase == boss.Phase.INTRO and boss._running and boss._core_open(),

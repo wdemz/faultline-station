@@ -39,6 +39,7 @@ func take_damage(amount: int) -> void:
     if health <= 0:
         return
     health -= amount
+    Soundscape.action("sentinel", -10, .87 if amount > 1 else 1.0)
     flash_left = tuning["hit_flash"]
     if health <= 0:
         EventBus.enemy_defeated.emit(enemy_type)

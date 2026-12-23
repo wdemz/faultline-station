@@ -36,6 +36,7 @@ func _answer(bounds: Rect2) -> void:
         return
     if not bounds.intersects(Rect2(position - Vector2(18, 76), Vector2(36, 76))):
         return
+    Soundscape.action("spar", -11)
     blocked = false
     recovery = 0.0
     windup = WINDUP

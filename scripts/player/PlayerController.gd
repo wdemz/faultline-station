@@ -16,6 +16,8 @@ const PARRY_WINDOW := 0.15
 const PARRY_COOLDOWN := 0.35
 const GUARD_FLASH_TIME := 0.20
 const RIPOSTE_WINDOW := 0.50
+# The wind peaks 80 ms into each blade sample, just before contact.
+const SWING_LEAD := 0.10
 
 signal health_changed(current: float, maximum: int)
 signal died
@@ -97,6 +99,8 @@ func _tick_timers(delta: float) -> void:
             attack_left = 0.0
         # Crossing the contact frame resolves once, including on a long frame.
         var contact := _attack_length * (1.0 - attack_contact())
+        if previous > contact + SWING_LEAD and attack_left <= contact + SWING_LEAD:
+            Soundscape.swing(attack_clip, charge_level, attack_in_sprite)
         _hit_due = previous > contact and attack_left <= contact
         if attack_left == 0.0 and not _hit_due:
             charge_progress = 0.0
@@ -128,6 +132,8 @@ func _physics_process(delta: float) -> void:
             facing = signf(input["x"])
         if input["jump"]:
             reset_ground_combo()
+            if was_grounded:
+                Soundscape.action("jump", -17)
             _apply_jump()
         for component in components:
             if component.apply_motion(self, input):
@@ -276,6 +282,7 @@ func _combat_input(delta: float, on_foot: bool) -> void:
 
     if pressed and riposte_left > 0.0:
         _cancel_combat()
+        Soundscape.action("draw", -13, 1.45)
         attack_step = ground_combo_size - 1
         _combo_left = COMBO_WINDOW
         _start_attack(&"finisher")
@@ -312,6 +319,7 @@ func _hold_guard(delta: float) -> void:
     charge_level = 0
     charge_progress = 0.0
     guarding = true
+    Soundscape.action("draw", -19, .85)
     _parry_ready = _parry_cooldown <= 0.0
     _parry_cooldown = PARRY_COOLDOWN
 
@@ -319,11 +327,15 @@ func _hold_charge(delta: float) -> void:
     if not charging:
         reset_ground_combo()
         charging = true
+        Soundscape.action("draw", -17)
         riposte_left = 0.0
         guard_flash = 0.0
         perfect_guard = false
     charge_progress = minf(1.0, charge_progress + delta / CHARGE_TIME)
+    var previous := charge_level
     charge_level = mini(3, floori(charge_progress * 3.0 + 0.00001))
+    if charge_level > previous:
+        Soundscape.action("tier_%d" % charge_level, -16 + charge_level, 1.0, false)
 
 func _start_attack(clip: StringName, duration := 0.0) -> void:
     _queued_action = &""
@@ -332,6 +344,12 @@ func _start_attack(clip: StringName, duration := 0.0) -> void:
     _attack_length = duration if duration > 0.0 else float(tuning["attack_time"])
     attack_left = _attack_length
     attack_started.emit()
+    # Bell and hammer interactions can replace or cancel the clip synchronously.
+    if attack_left > 0.0:
+        if _attack_length * attack_contact() <= SWING_LEAD:
+            Soundscape.swing(attack_clip, charge_level, attack_in_sprite)
+        elif attack_clip in [&"attack", &"chain_1", &"air_attack"]:
+            Soundscape.action("draw", -20)
     if attack_left > 0.0 and attack_contact() == 0.0:
         _hit_due = true
 
@@ -388,7 +406,7 @@ func try_guard(source_x: float) -> bool:
         perfect_guard = _parry_ready and guard_time < PARRY_WINDOW
         _parry_ready = false
         guard_flash = GUARD_FLASH_TIME
-        Soundscape.cue("guard", -10, 1.25 if perfect_guard else 0.88)
+        Soundscape.action("parry" if perfect_guard else "block", -9)
         if perfect_guard:
             riposte_left = RIPOSTE_WINDOW
     return true
@@ -437,6 +455,7 @@ func die() -> void:
     if health > 0.0:
         set_health(0)
     visual.modulate = Color("#8794a5")
+    Soundscape.action("death", -13, 1.0, false)
     died.emit()
 
 ## Place the player at a safe point and clear transient motion and ability state.

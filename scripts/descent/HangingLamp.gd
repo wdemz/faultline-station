@@ -56,6 +56,7 @@ func setup(at: Vector2, drop: float, color: Color, glow: Texture2D) -> void:
     add_child(body)
     body.draw.connect(_glass)
     body.position.y = length
+    preload("res://scripts/pcg/PropIndex.gd").mark(self,"lamp/"+str(at),"悬灯",Rect2(-15,drop-15,30,30))
 
 func excite(force: float) -> void:
     velocity = clampf(velocity+force,-1.7,1.7)

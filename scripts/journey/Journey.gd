@@ -4,10 +4,12 @@ const Chronicle = preload("res://scripts/journey/Chronicle.gd")
 const Witness = preload("res://scripts/journey/Witness.gd")
 const Warden = preload("res://scripts/journey/Warden.gd")
 const Journal = preload("res://scripts/journey/Journal.gd")
+const CraftingBench = preload("res://scripts/journey/CraftingBench.gd")
 const RelicArt = preload("res://scripts/journey/RelicArt.gd")
 var awakened := ""
 var awakened_at := -2.0
 var sparks: Array[Dictionary] = []
+var signs := {}
 const GOLD := Color("#ffda92")
 const MINT := Color("#91ece2")
 const RELIC_REACH := 66
@@ -37,6 +39,7 @@ var actor
 var book := Chronicle.new()
 var continents := preload("res://scripts/journey/Continents.gd").new()
 var menu: Journal
+var bench: CraftingBench
 var stones: Dictionary
 var foe: Witness
 var _arena_side := 0
@@ -71,6 +74,15 @@ func setup(scene) -> void:
         book.claim("03")
     if scene.section == "B2" and book.records.size() == book.RECORDS.size() and not book.unbound:
         stones = {"13":Vector2(420,288)}
+    for id in stones:
+        var pivot := Node2D.new()
+        var sign_art := Node2D.new()
+        add_child(pivot)
+        pivot.add_child(sign_art)
+        signs[id] = sign_art
+        sign_art.draw.connect(_draw_sign.bind(id))
+        preload("res://scripts/pcg/PropIndex.gd").mark(sign_art,"sign/"+id,"圣器标记 · "+id,Rect2(-19,-19,38,38))
+    _update_signs()
     update_stats()
     var hp: Variant = scene.progress.get("health")
     if (hp is float or hp is int) and hp > actor.health:
@@ -83,6 +95,11 @@ func setup(scene) -> void:
     layer.layer = 8
     add_child(layer)
     layer.add_child(menu)
+    bench = CraftingBench.new()
+    bench.book = book
+    bench.location = book.WAYPOINTS.get(scene.section, Layout.NAMES.get(scene.section, "旅人行记"))
+    layer.add_child(bench)
+    bench.closed.connect(menu.queue_redraw)
     var display := preload("res://scripts/ui/JourneyHUD.gd").new()
     scene.hud.get_node("Layout").add_child(display)
     display.setup(self)
@@ -142,7 +159,6 @@ func tell(copy: String) -> void:
 func spark(at: Vector2, armor: bool, damage: int) -> void:
     sparks.append({"at":at,"start":clock,"side":signf(at.x-actor.position.x),
         "tint":GOLD if armor else MINT,"heavy":damage>1})
-    Soundscape.cue("guard" if armor else "land",-15 if damage>1 else -18,1.25 if armor else .89)
 
 func _draw_sparks() -> void:
     for burst in sparks:
@@ -192,6 +208,8 @@ func _victory(id: String) -> void:
     if id == "13":
         Soundscape.cue("relic")
         stones.clear()
+        signs[id].get_parent().queue_free()
+        signs.clear()
         book.unbound = true
         level.hud.show_notice("第十三席  ·  空座", "观众都走了。桥上只剩你的脚步声。")
         tell("带着十二道回响走向剑" if level.save_progress() == OK else "请在暂停菜单重试保存")
@@ -321,6 +339,7 @@ func cast(slot: int) -> void:
         tell("法力或耐力不足")
         return
     book.cooldown[slot] = COOLDOWNS[slot]
+    Soundscape.skill(role, slot)
     tell(label)
     if attack:
         target = foe.position - Vector2(0, 53)
@@ -380,8 +399,29 @@ func _physics_process(delta: float) -> void:
     actor.warded = book.guard > 0
     var pace := 1.45 if book.haste > 0 else (0.74 if tired else 1.0)
     actor.tuning.speed = float(level._base_player_tuning.speed) * pace
+    _update_signs()
     queue_redraw()
     meters.queue_redraw()
+
+func _update_signs() -> void:
+    for id in signs:
+        var sign_art: Node2D = signs[id]
+        var pivot := sign_art.get_parent() as Node2D
+        var foot: Vector2 = stones[id]
+        pivot.visible = absf(foot.x - actor.position.x) <= 720 and not (foe and foe.room == id)
+        if not pivot.visible: continue
+        var lift := 1.0-smoothstep(15.0,72.0,absf(foot.x-actor.position.x))
+        pivot.position = foot - Vector2(0, 57 + 57*lift + sin(clock * 2) * 4)
+        if id == "13":
+            pivot.position = foot - Vector2(0, 222 + sin(clock*2)*3)
+        elif id == "03":
+            pivot.position = foot - Vector2(62, 94 + sin(clock*2)*3)
+        pivot.position = pivot.position.round()
+        sign_art.queue_redraw()
+
+func _draw_sign(id: String) -> void:
+    var flash := maxf(0,1-(clock-awakened_at)/.9) if id==awakened else 0.0
+    RelicArt.beacon(signs[id],id,Vector2.ZERO,MINT if id in book.records else GOLD,clock,flash)
 
 func _draw() -> void:
     if prayer_glow > 0:
@@ -397,16 +437,10 @@ func _draw() -> void:
             continue
         var foot: Vector2 = stones[id]
         var lift := 1.0-smoothstep(15.0,72.0,absf(foot.x-actor.position.x))
-        var at := foot - Vector2(0, 57 + 57*lift + sin(clock * 2) * 4)
-        if id == "13":
-            at = foot - Vector2(0, 222 + sin(clock*2)*3)
-        elif id == "03":
-            at = foot - Vector2(62, 94 + sin(clock*2)*3)
+        var at := to_local(signs[id].global_position)
         var tint := MINT if id in book.records else GOLD
         if id not in ["03","13"]:
             draw_line(at, foot, Color(tint, 0.44*(1.0-lift)))
-        var flash := maxf(0,1-(clock-awakened_at)/.9) if id==awakened else 0.0
-        RelicArt.beacon(self,id,at,tint,clock,flash)
         for j in 4:
             var mote := fposmod(clock * 0.45 + j * 0.25, 1.0)
             draw_circle(foot + Vector2(12 * sin(j * 4 + clock), -80 * mote), 1.2, Color(tint,1 - mote))

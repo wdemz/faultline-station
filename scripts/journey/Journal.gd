@@ -56,7 +56,10 @@ func _rebuild() -> void:
     boxes.clear()
     match page:
         0:
-            lines = ["饮用露水药剂", "合成法师印记", "合成游侠印记", "调制露水药剂"]
+            lines = ["饮用" + book.items.tonic.name]
+            for index in 3:
+                var product: String = book.craft_info(index).product
+                lines.append(("调制" if index == book.TONIC else "合成") + book.items[product].name)
             for key in GOODS:
                 lines.append("交易   " + book.items[key].name)
         1:
@@ -83,6 +86,8 @@ func _rebuild() -> void:
     queue_redraw()
 
 func _input(event: InputEvent) -> void:
+    if journey.bench.visible:
+        return
     if visible and event is InputEventMouse and (event is InputEventMouseButton or event is InputEventMouseMotion):
         get_viewport().set_input_as_handled()
         var at := get_local_mouse_position()
@@ -134,7 +139,10 @@ func _act(sell: bool) -> void:
     match page:
         0:
             if row == 0: feedback = journey.use_tonic()
-            elif row <= 3: feedback = book.craft(row-1)
+            elif row <= 3:
+                feedback = ""
+                journey.bench.open_for_craft(row-1)
+                return
             else: feedback = book.trade(GOODS[row-4], not sell)
         1:
             if row == 0:
@@ -194,7 +202,7 @@ func _draw() -> void:
         3: _compass()
         4: _continent()
     draw_line(Vector2(36,308), Vector2(604,308),Color("#655742"))
-    var action: String = ["E  使用或合成" if row<4 else "E  买入     X  卖出","E  确认","查阅圣器记录","E  传送",
+    var action: String = [("E  饮用" if row == 0 else "E  打开合成台") if row<4 else "E  买入     X  卖出","E  确认","查阅圣器记录","E  传送",
         ("E  读原文" if show_notes else "E  读考据") if row in book.leaves else "N  在遗物旁查验"][page]
     _text(39,331,feedback if feedback else "A / D  翻页     W / S  选择     "+action+"     B  返回",MINT if feedback else MUTED,12)
 
@@ -205,17 +213,23 @@ func _inventory() -> void:
     _text(250,105,"随身行囊",GOLD,18)
     _text(490,105,"重量   %.1f" % weight,MUTED)
     var i := 0
+    var columns := 2 if book.items.size() <= 8 else 3
+    var compact: bool = book.items.size() > 12
     for id in book.items:
-        _text(250 + i%2*180,136 + i/2*24,book.items[id].name + "  ×  " + str(book.bag[id]),WHITE,13)
+        var y := 128 + i/columns*20 if compact else 136 + i/columns*24
+        _text(250 + i%columns*(360/columns),y,book.items[id].name + "  ×  " + str(book.bag[id]),WHITE,13)
         i += 1
     draw_line(Vector2(250,222),Vector2(580,222),Color("#35445b"))
     if row <= 3:
-        _text(250,248,["恢复两格生命，探索中可按 V 快速使用。","矿石 ×3   ＋   药草 ×2","木材 ×3   ＋   药草 ×2","药草 ×2   →   露水药剂 ×1"][row],MINT)
+        var summary := "恢复两格生命，探索中可按 V 快速使用。"
+        if row > 0:
+            summary = book.craft_info(row-1).description
+        _text(250,248,summary,MINT)
         var tip := "在金色回响旁按 F，可获得材料和银币。"
-        if row in [1,2]:
-            tip = "印记可在夜晚举行仪式时使用。"
+        if row > 0:
+            tip = "按 E 进入合成台，自由搭配材料与数量。"
         elif journey.level.section == Layout.BELFRY:
-            tip = "选「调制露水药剂」按 E 合成，受伤时按 V 饮用。" if book.bag.herb >= 2 else "桥台和东台的石架上各长着一株药草。"
+            tip = "选「调制露水药剂」按 E 进入合成台。"
         _text(250,278,tip,MUTED,12)
     else:
         var price := int(book.items[GOODS[row-4]].base_value)

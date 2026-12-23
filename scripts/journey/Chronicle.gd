@@ -2,8 +2,9 @@ extends RefCounted
 ## Persistent, single-player adaptation of the original class and inventory economy.
 const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Pool = preload("res://scripts/journey/Resources.gd")
-const RECIPES := [preload("res://progression/data/mage_recipe.tres"),
-    preload("res://progression/data/ranger_recipe.tres")]
+const CRAFT_PATH := "res://config/craft_bench.json"
+const TONIC := 2
+var recipes: Array[Dictionary] = []
 const RITES := [preload("res://progression/data/learn_mage.tres"),
     preload("res://progression/data/learn_ranger.tres"), preload("res://progression/data/sun_ascension.tres")]
 const CLASSES := ["灵魂骑士", "法师", "游侠", "太阳神"]
@@ -56,9 +57,36 @@ func destinations() -> Array:
 func _init() -> void:
     for row: Dictionary in Config.read("res://config/progression_items.json").items:
         items[row.id] = row
-    items["tonic"] = {"name":"露水药剂", "base_value":12, "weight":0.2, "is_tradeable":true}
+    for entry: Dictionary in Config.read(CRAFT_PATH).recipes:
+        var recipe := entry.duplicate(true)
+        if entry.has("source"):
+            var resource = load(entry.source)
+            if resource:
+                recipe.product = resource.output_mark_id
+                recipe.materials = resource.materials.duplicate()
+        if not _valid_recipe(recipe):
+            push_error("Invalid crafting recipe: " + str(entry))
+            # Preserve journal indices even when a designer is mid-edit.
+            if recipes.size() > TONIC:
+                continue
+            recipe = {"product":["mage_mark","ranger_mark","tonic"][recipes.size()],
+                "materials":{}, "tag":"待校对", "description":"请检查配方配置。"}
+        for key in recipe.materials:
+            recipe.materials[key] = int(recipe.materials[key])
+        recipes.append(recipe)
     pool.movement_stamina_drain = 9.0
     pool.stamina_regen = 14.0
+
+func _valid_recipe(recipe: Dictionary) -> bool:
+    if not items.has(recipe.get("product")) or not recipe.get("materials") is Dictionary:
+        return false
+    if recipe.materials.size() < 1 or recipe.materials.size() > 3 or recipe.product in recipe.materials:
+        return false
+    for id in recipe.materials:
+        var count: Variant = recipe.materials[id]
+        if not items.has(id) or not (count is int or count is float) or count < 1 or count > 99 or int(count) != count:
+            return false
+    return recipe.get("tag") is String and recipe.get("description") is String
 
 func _number(raw: Variant, fallback: float, cap: float) -> float:
     if (raw is int or raw is float) and is_finite(float(raw)):
@@ -132,23 +160,45 @@ func claim(id: String) -> bool:
         bag.sun_mark = 1
     return true
 
-func craft(index: int) -> String:
-    var materials: Dictionary = {"herb":2}
-    var product := "tonic"
-    if index < 2:
-        var recipe = RECIPES[index]
-        materials = recipe.materials
-        product = recipe.output_mark_id
-        if index + 1 in roles or bag[product] > 0:
-            return "已持有该印记或已完成仪式。"
+func craft_info(index: int) -> Dictionary:
+    # Legacy callers indexed the two marks directly and fell back to tonic above them.
+    if index < 0:
+        return recipes[TONIC + index]
+    return recipes[index if index < recipes.size() else TONIC]
+
+func match_materials(amounts: Dictionary) -> int:
+    if not amounts.is_empty():
+        for i in recipes.size():
+            if recipes[i].materials == amounts:
+                return i
+    return -1
+
+func craft_error(index: int) -> String:
+    var recipe := craft_info(index)
+    var product: String = recipe.product
+    if recipe.materials.is_empty():
+        return "配方配置有误。"
+    var role_id := index + 1 if index < 0 else int(recipe.get("role",-1))
+    if recipe.has("role") and (role_id in roles or bag[product] > 0):
+        return "已持有该印记或已完成仪式。"
     if bag[product] >= 99:
         return "背包已满。"
+    var materials: Dictionary = recipe.materials
     for key in materials:
         if bag[key] < materials[key]:
             return "缺少%s × %d" % [items[key].name, materials[key] - bag[key]]
-    for key in materials:
-        bag[key] -= materials[key]
-    bag[product] += 1
+    return ""
+
+# Direct callers deliver to the bag. The paused bench can hold one result until pickup.
+func craft(index: int, destination: Dictionary = bag) -> String:
+    var error := craft_error(index)
+    if not error.is_empty():
+        return error
+    var recipe := craft_info(index)
+    var product: String = recipe.product
+    for key in recipe.materials:
+        bag[key] -= recipe.materials[key]
+    destination[product] = destination.get(product,0) + 1
     return "制成了%s" % items[product].name
 
 func trade(id: String, buy: bool) -> String:

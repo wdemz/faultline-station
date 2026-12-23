@@ -2,6 +2,7 @@ extends Node2D
 
 const Score = preload("res://scripts/descent/TreasuryCanonScore.gd")
 const Player = preload("res://scripts/player/PlayerController.gd")
+const Pilgrim = preload("res://scripts/descent/Pilgrim.gd")
 const Ballerina = preload("res://scripts/descent/TreasuryBallerina.gd")
 const DANCER_SCALE := 1.2
 const Pose = Ballerina.Pose
@@ -876,7 +877,9 @@ func _dance_together(progress: float) -> void:
         return
     _player.motion_action = dance.clip
     _player.motion_progress = dance.amount
-    var offset := dance.glove_offset() + Vector2.DOWN * _player.body_half_height()
+    var knight := _player.visual.get_node_or_null("Knight") as Pilgrim
+    var size_factor := knight.room_scale if knight else 1.0
+    var offset := dance.glove_offset() * size_factor + Vector2.DOWN * _player.body_half_height()
     dance.glove = _player.visual.to_global(offset)
 
 

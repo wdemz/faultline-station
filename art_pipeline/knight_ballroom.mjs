@@ -1,6 +1,6 @@
 // Key poses in sole-relative world pixels, facing right. The far glove leads
 // the partner. The closer arm stays free for the breastplate salute.
-import { writeFileSync } from 'node:fs';
+
 
 export const ballroomClips = ['offer', 'glide', 'lead', 'twirl', 'sway'];
 const { PI, sin, cos, max, min, round } = Math;
@@ -98,14 +98,4 @@ export function ballroomPose(clip, t) {
     }
     return {hip,lean,nod,rear,front,fa,ra,nearHand,farHand,wind,wave,lift,bend,reach,
         twist,back,frontFold,rearFold};
-}
-
-// Rebuild contact markers with the sheet so the dancer's articulated palm
-// follows the exact pixel frame even when the score is paused or reversed.
-export function writeGloveTrack(frames) {
-    const rows=ballroomClips.map(clip => {
-        const positions=Array.from({length:frames},(_,n)=>ballroomPose(clip,n/(frames-1)).farHand.map(round));
-        return '  "'+clip+'": '+JSON.stringify(positions);
-    });
-    writeFileSync('assets/descent/player/knight_gloves.json','{\n'+rows.join(',\n')+'\n}\n');
 }

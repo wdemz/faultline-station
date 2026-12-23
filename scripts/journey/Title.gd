@@ -184,7 +184,7 @@ func _front() -> void:
         var tint := Color("#6b7382") if i == 0 and not has_save else (Style.GOLD if active else Style.STEEL)
         Style.caption(overlay,OPTIONS[i],457,_box(i).position.y+20,15 if active else 14,tint)
     Style.caption(overlay,warning if warning else "W / S  选择      Enter  确认",457,308,12,Style.SEA if warning else Style.STEEL)
-    Style.caption(overlay,"F6  斗兽场练习      F7  场景试玩",457,331,12,Style.SEA)
+    Style.caption(overlay,"F6  斗兽场练习    F7  场景试玩    游戏内 F3  开发者",457,331,11,Style.SEA)
     if not guide and not confirm: return
     overlay.draw_rect(Rect2(0,0,640,360),Color("#060914ce"))
     if confirm:

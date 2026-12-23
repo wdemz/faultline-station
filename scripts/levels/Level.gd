@@ -4,6 +4,8 @@ const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Constants = preload("res://scripts/utils/Constants.gd")
 const Pickup = preload("res://scenes/items/AbilityPickup.tscn")
 const Enemy = preload("res://scenes/enemies/BasicEnemy.tscn")
+const ScenePCG = preload("res://scripts/pcg/ScenePCG.gd")
+const PropIndex = preload("res://scripts/pcg/PropIndex.gd")
 const CHECKPOINT_SIZE := Vector2(32, 52)
 const SIGN_SIZE := Vector2(235, 26)
 
@@ -47,6 +49,8 @@ func _ready() -> void:
     hud.bind(player)
     _update_checkpoint_beacons()
     EventBus.progress_restored.emit()
+    # Register art only once derived levels have finished building it.
+    ready.connect(ScenePCG.install.bind(self,data),CONNECT_ONE_SHOT)
 
 func _level_data() -> Dictionary:
     return Config.read(Constants.LEVEL)
@@ -100,6 +104,12 @@ func _populate() -> void:
         pickup.ability_id = entry["ability"]
         $Entities.add_child(pickup)
         _style_pickup(pickup)
+        var art := Node2D.new()
+        pickup.add_child(art)
+        for part in pickup.get_children():
+            if part != art and part is Node2D and not part is CollisionShape2D:
+                part.reparent(art)
+        PropIndex.mark(art,"item/"+pickup.item_id,"拾取物 · "+pickup.ability_id,Rect2(-19,-19,38,38))
     for entry: Dictionary in data["hidden_regions"]:
         _add_secret(entry)
     for entry: Dictionary in data["signs"]:
@@ -140,6 +150,7 @@ func _add_checkpoint(entry: Dictionary) -> void:
 func _checkpoint_beacon(area: Area2D) -> CanvasItem:
     var beacon := _marker(area, Vector2(18, 27), Color("#6bc5ff"))
     beacon.position.y = -10
+    PropIndex.mark(beacon,"shrine/"+str(area.position),"存档点",Rect2(-18,-27,36,54))
     return beacon
 
 func _update_checkpoint_beacons() -> void:
@@ -168,6 +179,7 @@ func _add_secret(entry: Dictionary) -> void:
     var at := Config.point(entry["position"])
     var area := _trigger(at, Config.point(entry["size"]))
     var cache := _marker(area, Vector2(22, 12), Color("#ffd078"))
+    PropIndex.mark(cache,"cache/"+entry["id"],"隐藏物品",Rect2(-22,-12,44,24))
     var label := _sign(entry["title"], at + Vector2(0, -46), Color("#ffd078"))
     label.visible = entry["id"] in discovered
     cache.modulate.a = 1.0 if label.visible else 0.24

@@ -66,6 +66,7 @@ const ASH_COUNT := 62
 var camera: Camera2D
 var bridge_backdrop: Sprite2D
 var _street_light: ShaderMaterial
+var _street_surface: Sprite2D
 var _ward_gallery: Sprite2D
 var _distant_openings: Array[Sprite2D] = []
 var ash := PackedVector2Array()
@@ -351,7 +352,11 @@ func _add_workshop_bench(at: Vector2) -> void:
         gear.material = ambient_light
         bench.add_child(gear)
         var drive := gear.create_tween().set_loops()
-        drive.tween_property(gear, "rotation", turns[index], periods[index]).from(0.0)
+        drive.tween_method(_spin_gear.bind(gear), 0.0, turns[index], periods[index])
+
+
+func _spin_gear(angle: float, gear: Sprite2D) -> void:
+    gear.rotation = angle + deg_to_rad(float(gear.get_meta(&"pcg_angle",0.0)))
 
 
 func _add_church_relief(backdrop: Sprite2D, projection: String, image_origin: Vector2) -> void:
@@ -592,6 +597,9 @@ func _process(delta: float) -> void:
     if _street_light:
         var travel := clampf(camera.get_screen_center_position().x - 320.0, 0.0, 632.0)
         _street_light.set_shader_parameter("skyline_scroll", roundf(travel * 0.26))
+        if _street_surface.has_meta(&"pcg_parallax"):
+            var pivot: Node2D = _street_surface.get_meta(&"pcg_parallax")
+            pivot.position.x = 215 - _street_surface.region_rect.position.x + roundf(travel * 0.26)
     if is_instance_valid(_ward_gallery):
         # The ward camera holds at the left edge of the gallery. Keep some depth
         # response as the player crosses that fixed view.
@@ -648,6 +656,9 @@ func _update_bridge_backdrop() -> void:
     var travel := camera.get_screen_center_position().x - bridge_backdrop.region_rect.size.x * 0.5
     var material := bridge_backdrop.material as ShaderMaterial
     material.set_shader_parameter("sky_offset", -roundf(travel * BRIDGE_SKY_DRIFT))
+    if bridge_backdrop.has_meta(&"pcg_parallax"):
+        var pivot: Node2D = bridge_backdrop.get_meta(&"pcg_parallax")
+        pivot.position.x = roundf(travel * BRIDGE_SKY_DRIFT)-bridge_backdrop.region_rect.position.x
 
 
 func _add_infirmary_architecture(origin: Vector2, size: Vector2) -> void:
@@ -893,6 +904,7 @@ func _fit_recess(surface: Sprite2D, art: String) -> void:
     var light := surface.material as ShaderMaterial
     if art == "05":
         _street_light = light
+        _street_surface = surface
         surface.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
         light.set_shader_parameter("street_vista", sheet)
     elif art != "05_06":

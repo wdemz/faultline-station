@@ -1,5 +1,61 @@
 # 逐神终焉
 
+### 角色 PCG · 骑士动作工坊
+
+双击 [角色PCG.cmd](角色PCG.cmd) 打开骨骼和逐帧编辑器。用 [Windows 试玩版](output/角色PCG/逐神终焉-角色PCG.exe) 进入关卡，按 **F3 → 角色** 在原地试播动作和调整本房间的角色大小。
+
+[工坊截图](art_pipeline/previews/knight-pcg.png) · [琴厅实景试播](art_pipeline/previews/knight-pcg-room.png) · [使用说明与保存位置](art_pipeline/pcg/README.md) · [各房间倍率](config/character_scales.json)
+
+### 场景微调 · PCG 开发者模式
+
+[Windows 试玩](output/场景微调/逐神终焉-场景微调.exe) · [场景面板](output/场景微调/场景.png) · [拖动修理锤](output/场景微调/物品.png) · [给桌钟调色](output/场景微调/局部.png) · [在桌上放一盏灯](output/场景微调/放置.png)
+
+从封面按 **F7** 选择地点，进入关卡后按 **F3** 暂停并打开面板。主线、练习场、旧站区和视差预览也能使用。先关闭行记、地图或其他暂停菜单。按 **Tab** 将面板换到另一侧，按 **Esc** 或 **F3** 回到游戏。
+
+| 操作 | 效果 |
+| --- | --- |
+| 右键点场景或左键点空白处 | 调整该区域的种子、数量、纹样、光色、大小、浓度、分布高度、明暗和冷暖。换种子只影响本区。 |
+| 左键点选并拖动 | 移动物品。重复点同一位置可切换重叠物件，面板标题两侧的箭头可遍历当前画面内的物件。方向键按像素微调，按住 Shift 每次移动 10 像素。 |
+| 横向拖动参数、滚轮或点 − / + | 调整位置、宽高、旋转、图层、透明度等。按住 Shift 再滚动或点按钮可一次调整 10 个单位。 |
+| Ctrl + 左键 | 在鼠标处放一盏提灯。用「纹样」改成藤枝、座钟、星芒、羽片、花瓣、晶簇或齿轮，再调光色和尺寸。每区最多手放 80 件。 |
+| Shift + 左键 | 新建椭圆调色区。拖到目标上，调范围、旋转、羽化、明暗、冷暖和饱和度。调色区固定在世界坐标，也会影响经过的角色。 |
+| Ctrl + Z / Ctrl + Y | 撤销或重做。重置当前物品可解除生成物的位置固定，重置场景只恢复该区域的生成与调色参数。手放物品和局部调色区可单独删除。 |
+| Ctrl + S 或「保存配置」 | 保存当前关卡内各区域的改动。星号表示还有改动未保存。关面板可以继续试玩，离开关卡前请保存。 |
+
+生成器使用独立随机数序列，按房间和过道分区布置装饰。手工调整过的生成物会固定位置，降低数量或换种子也会保留。PCG 保留原有地图、平台和剧情路线。修理锤与能力拾取物的触发区跟随移动，宽高只调整外观。圣器标记和存档灯的交互位置仍使用原布局。画进底图的细节可以局部调色，无法单独拖出。
+
+配置位于 `user://scene-pcg/`，Windows 下为 `%APPDATA%\Godot\app_userdata\Faultline Station\scene-pcg\`。主线、F7 试玩和练习场共享对应关卡的美术配置，旅程存档仍然独立。视差预览使用 `art-` 前缀。完全恢复某关的默认效果时，先退出关卡，把对应 JSON 移出该目录再进入。配置也会在下一次启动时读取。
+
+用 Godot 4.7.2 运行 `--headless --fixed-fps 60 --script res://tests/pcg_test.gd` 检查分区、点选、拖动、参数、撤销重做、生成与保存。要输出面板截图，去掉 `--headless` 并在末尾追加 `-- --capture`。生成与人工微调的交互设计参考 [Smith、Whitehead 与 Mateas 的 Tanagra 论文](https://users.soe.ucsc.edu/~ejw/papers/smith-tanagra-fdg2010.pdf)。
+
+### 剑鸣与回响 · 角色和战斗音效
+
+[Windows 试玩](output/剑鸣与回响/逐神终焉-剑鸣与回响.exe) · [动作与战斗混音试听](output/剑鸣与回响/剑鸣与回响-实战混音试听.wav) · [九种敌人受击对比](output/剑鸣与回响/九种敌人受击对比.wav)
+
+封面按 F6 进入练习场，按 F 挑战裂隙看守。先背对看守按 J 听剑风，再转身按 U 听铁链随五次命中震响。按住 I，三颗菱形会伴随三声逐级升高的鸣响点亮。轻击工坊金甲会被弹开，蓄力破甲时能听到甲片碎裂和内部齿轮松动。琴厅舞者起奏后，脚步和剑风让位给钢琴和齿轮提示。
+
+受击对比按顺序播放水中旧影的水泡、守夜人的铜钟、导演的拍板、第三十七号的棘轮、庄家的筹码、裂隙看守的铁链、无面者的低鸣、隔镜之身的玻璃回声和第十三席的下行钟声。
+
+用 NumPy 和 SciPy 运行 `python art_pipeline/knight_audio.py` 可重建 [58 个单声道音效](assets/descent/combat)。重新导入后运行 `godot --headless --fixed-fps 60 --script res://tests/combat_audio_test.gd` 可验证挥空、蓄力、护甲、敌人受击、职业攻击和琴厅音效切换。
+
+### 第十三声钟 · 原声配乐
+
+[Windows 试玩](output/第十三声钟/逐神终焉-第十三声钟.exe) · [九首连听，约 90 秒](output/第十三声钟/九首配乐试听.mp3) · [完整原声带](output/第十三声钟/原声带)
+
+从封面走到化神桥，钟声里的 D、E、F、A 四个音始终跟着旅人。探索时共用一首 2 分 24 秒的主题曲，换房和跨界都不中断。封面按 F6 进入斗兽场练习，按 F 挑战看守。战斗结束后，主题曲从刚才停下的地方继续。
+
+| 场景或事件 | 曲名 | 编曲 |
+| --- | --- | --- |
+| 封面、三界探索、过门与回桥 | 第十三声钟 | 轻柔的琴声与拨弦交替，弦乐在中段接过旋律 |
+| 一般回响挑战 | 水面藏锋 | 低弦按 3 + 3 + 2 分组推进 |
+| 剧院导演 | 无人谢幕 | 八音盒和拨弦相隔一小节追逐 |
+| 裂隙看守，包括练习模式 | 报上床号 | 五拍子的低鼓、金属敲击与低音号角 |
+| 职业与成神仪式 | 不动的灯芯 | 琴音和合唱随仪式上行 |
+| 第十三席 | 空座 | 弦乐、号角与合唱重奏开场的四个音 |
+| 王座、镜、剑 | 万窗祈愿、镜中人先行、无人注视的黎明 | 转入大调、下行倒影、琴声独奏收尾 |
+
+用 Python 安装 NumPy 和 SoundFile 后，在项目根目录运行 `python art_pipeline/pilgrim_score.py` 可重建九首游戏内循环，也可以在命令末尾加曲目文件名（如 `pilgrim`，不带扩展名）单独渲染。用 Godot 4.7.2 运行 `--headless --fixed-fps 60 --script res://tests/score_test.gd` 可检查场景选曲、交叉淡化和卡农接管。
+
 ### 三界归灯 · 罗盘、重试与地图
 
 [Windows 试玩](output/三界归灯/逐神终焉-三界归灯.exe) · [三界舆图](output/三界归灯/01-三界舆图.png) · [罗盘落点](output/三界归灯/04-黎明罗盘.png) · [左侧重试](output/三界归灯/06-左侧重试.png) · [右侧重试](output/三界归灯/07-右侧重试.png)
@@ -22,9 +78,9 @@ Windows 版在 `output/雾桥风铃/逐神终焉-雾桥风铃.exe`。同目录�
 
 封面按 **F7**，再按一次 **W** 跳到最后一排，用 A / D 切换「天界 → 凡间」和「凡间 → 冥域」，Enter 确认。想从门前开始，可以在医室或诊所的竖井入口按 W。沿螺旋按 D 下行、按 A 折返。到达底层平地后，上段往右去长街，下段往左去解剖剧场，按 W 过门。
 
-窗外的云海、高架水道、雨港和冥域远桥随镜头移动。每段楼梯有五串风铃，靠近时会鸣响，停下半秒后面向铃铛按 J 可以再次敲响。末段的微光指向出口。两首区域配乐随高度交叉淡入，折返时能听到前一界的旋律。
+窗外的云海、高架水道、雨港和冥域远桥随镜头移动。每段楼梯有五串风铃，靠近时会鸣响，停下半秒后面向铃铛按 J 可以再次敲响。末段的微光指向出口。「雾桥风铃」旧版按高度混合两首区域配乐，当前版本保留沿途铃响，折返时主题曲继续播放。
 
-使用 Godot 4.7.2 运行 `--headless --fixed-fps 60 --script res://tests/realm_crossing_test.gd`，验证两条路线、半圈平台往返、铃声触发、配乐切换和试玩分档。录制时去掉 `--headless`，加上 `--write-movie .godot/crossing.avi`，并在命令末尾加 `-- --capture` 另存关键帧。
+使用 Godot 4.7.2 运行 `--headless --fixed-fps 60 --script res://tests/realm_crossing_test.gd`，验证两条路线、半圈平台往返、铃声触发、主题曲连续播放和试玩分档。录制时去掉 `--headless`，加上 `--write-movie .godot/crossing.avi`，并在命令末尾加 `-- --capture` 另存关键帧。
 
 ### 三界流光 · 场景与动态光影
 
@@ -83,7 +139,7 @@ Godot 4.7.2 使用 `--fixed-fps 60 --script res://tests/realm_motion_test.gd` �
 
 物品定义、职业印记配方、仪式资源和耐力法力组件来自旧版《逐神终焉》地图工程。当前版本按单人横版路线适配，使用 2D 实时回响战和事件推进的十四日历，未接入旧版六大陆多人模拟与其存档。系统代码见 [scripts/journey](scripts/journey)，原始配方见 [progression/data](progression/data)。
 
-封面和暂停菜单都能打开游戏设置。W / S 选择，A / D 调整总音量、探索音乐、显示模式和随行偏好，Esc 保存到 `user://preferences.cfg`。探索音乐在进入琴厅时淡出。三段循环配乐和操作音效由 [belfry_score.py](art_pipeline/belfry_score.py) 合成，重建需要 NumPy 和 SoundFile。项目保留原内部名称 Faultline Station，Windows 的进度仍在 `%APPDATA%\Godot\app_userdata\Faultline Station`。
+封面和暂停菜单都能打开游戏设置。W / S 选择，A / D 调整总音量、背景音乐、显示模式和随行偏好，Esc 保存到 `user://preferences.cfg`。路过琴厅仍能听到主题曲，舞者起奏时背景音乐淡出。琴键和卡农节奏提示由总音量控制。配乐见 [pilgrim_score.py](art_pipeline/pilgrim_score.py)，原操作音效见 [belfry_score.py](art_pipeline/belfry_score.py)。项目保留原内部名称 Faultline Station，Windows 的进度仍在 `%APPDATA%\Godot\app_userdata\Faultline Station`。
 
 运行 `godot --path . --disable-vsync --fixed-fps 60 --script res://tests/presentation_test.gd -- --capture` 可验证设置、地图、暂停、随行、战斗和返回封面并输出截图。测试时建议将 APPDATA 指向项目的 `.godot/qa-profile`，隔离偏好文件。
 
@@ -125,7 +181,11 @@ Godot 4.7.2 使用 `--fixed-fps 60 --script res://tests/realm_motion_test.gd` �
 
 **练剑（可选）**　从起点往右走，面向旧影按 J，引出一次无伤回击。按住 L 格挡，或等两条白线合拢时按 L 弹反。第一次挡住可得 5 银币，之后仍能练习。
 
-**采药（可选）**　跳上桥台和东台的小石架，分别按 F 采药。按 B 打开行记，在背包页选「调制露水药剂」按 E，受伤后按 V 使用。两株药草各可采一次，采集和首次格挡自动保存。
+**采药（可选）**　跳上桥台和东台的小石架，分别按 F 采药。按 B 打开行记，在背包页选「调制露水药剂」按 E 进入合成台。W / S 切换成品图鉴。Esc 或 B 每次返回一层，受伤后按 V 使用。两株药草各可采一次，采集和首次格挡自动保存。
+
+**自由合成**　从左下角拖入一件材料，重复拖入可叠放。按住槽内图标上拖增加、下拖减少，滚轮也可调数量。横拖到另一格可挪动一件，右键点格子取回一件，右键空白处清空。键盘用 A / D 选材、空格添加、X 取回。点问号或按 E 尝试合成。配方按材料种类和总数匹配，顺序不限，只有成功才扣料。切换图鉴或退出会退回未使用的原料。
+
+**收起成品**　原料在表盘中央汇合后，拖动成品到左下角「随身背包」，也可按 E 收起。拖到别处或取消拖动，成品仍留在台上。换配方或退出合成台会自动收起已制成的物品。
 
 **三尾归潮（可选）**　海退到天上，小满要找回三条走散的鱼。按 M 查看它们的位置。绕过旧影走到桥台右端，在西台的灯左侧连续跳起，再去钟楼长廊左端。靠近金鱼就会带它归队，每尾都会自动保存。集齐后得到 12 银币，奖励只领一次。敲钟会把云海唤回，已归队的金鱼会跟随云鲸。进门前还能折返寻找，三条都回家后，在短梯按 C 听小满的后续对白。
 
@@ -179,7 +239,7 @@ Godot 4.7.2 使用 `--fixed-fps 60 --script res://tests/realm_motion_test.gd` �
 - **攀爬**　抓藤和抓墙先伸手，再屈膝贴稳。原有 24 帧中，0–2 帧够取，3–5 帧抓稳，6–7 帧静挂，8–23 帧按实际位移每 40 像素循环一次，下爬反播。藤蔓上松开 W 或 S 停住，爬到顶端自动翻上平台。荡绳时按空格放手。脱离后落地按下落速度屈膝，持续约 8 个物理帧。
 - **教堂与工坊**　教堂按 W 抓绳，向右荡到墙沿后按住 W，再用 A / D 沿石块横移到拉杆前按 W。拉下拉杆后，在下层按 E 重新乘梯。钟表工坊的锤子自动拾取。面向蓝窗按 J 上步挥锤，回到地面再按 W 翻窗。翻窗约 0.56 秒，撑过窗台后切换场景，在诊所落地起身。过门、抓绳、受击和死亡会中断当前挥击。
 
-三张图集均可直接运行。用 Node.js 22.15 或更新版本执行 `node art_pipeline/build_knight.mjs` 重绘，执行 `node art_pipeline/check_knight_attacks.mjs` 检查关节可达范围、剑刃离地和连续动作交接。对应源文件为[像素绘制](art_pipeline/build_knight.mjs)、[奔跑步态](art_pipeline/knight_run.mjs)、[战斗姿势](art_pipeline/knight_attacks.mjs)和[立绘生成记录](art_pipeline/knight_portrait.md)。
+三张图集均可直接运行。用 Node.js 22.15 或更新版本执行 `node art_pipeline/build_knight.mjs` 重绘，执行 `node art_pipeline/check_knight_attacks.mjs` 检查关节可达范围、剑刃离地和连续动作交接。对应源文件为[像素绘制](art_pipeline/knight_pixels.mjs)、[奔跑步态](art_pipeline/knight_run.mjs)、[战斗姿势](art_pipeline/knight_attacks.mjs)和[立绘生成记录](art_pipeline/knight_portrait.md)。
 
 | 图集 | 排列 | 单元尺寸 | 单元内脚底坐标 |
 | --- | --- | --- | --- |

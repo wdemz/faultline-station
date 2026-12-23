@@ -58,6 +58,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _show_room() -> void:
+    var old_pcg := get_node_or_null("ScenePCG")
+    if old_pcg:
+        remove_child(old_pcg)
+        old_pcg.queue_free()
     if is_instance_valid(scenery):
         remove_child(scenery)
         scenery.queue_free()
@@ -93,6 +97,7 @@ func _show_room() -> void:
     scenery = Scenery.new()
     add_child(scenery)
     scenery.build(data, camera)
+    preload("res://scripts/pcg/ScenePCG.gd").install(self,data,true)
     caption.text = "%02d/%02d　%s　　　　方向键移动视点　·　Page Up / Page Down 切换" % [
         index + 1, ROOMS.size(), Layout.NAMES.get(key, Layout.REALMS.get(key, key)),
     ]

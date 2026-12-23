@@ -45,12 +45,12 @@ func crossing(room: String, x: int, shaft: String, destination: String) -> void:
     if failed: return
     var light = current_scene.get_node("EchoLight")
     var chimes = light.details.bells
-    var last_theme := "lanterns" if shaft=="S1" else "depths"
+    var theme = audio.scores.pilgrim
     check(chimes.size()==5,"five turns")
     await shot("gate-"+shaft)
     Input.action_press("move_right")
     var rang := 0
-    var blended := false
+    var continuous := true
     for i in 760:
         await film(1)
         if rang<5 and chimes[rang].rang>0:
@@ -68,10 +68,10 @@ func crossing(room: String, x: int, shaft: String, destination: String) -> void:
                 await film(32)
                 check(chimes[0].rang>first,"sword rings chime a second time")
                 Input.action_press("move_right")
-        if audio._gains[last_theme]>.04 and audio._gains[audio._next]>.04: blended = true
+        continuous = continuous and theme.playing and audio._gains.pilgrim > .15
         if j.actor.position.y>670 and not j.actor.following_ground_path: break
     Input.action_release("move_right")
-    check(rang==5 and blended,shaft+" bell and music progression")
+    check(rang==5 and continuous,shaft+" five bells over uninterrupted music")
     check(light.vista.release_time>0,"guide flight")
     await shot("guide-"+shaft)
     var direction := "move_right" if shaft=="S1" else "move_left"
@@ -104,9 +104,9 @@ func landing() -> void:
     await frames(10)
     await through("S1")
     check(absf(j.actor.position.y-376)<6,"return to same turn")
-    var theme = audio._gains.lanterns
+    var gain = audio._gains.pilgrim
     Input.action_press("move_left")
     await frames(105)
     Input.action_release("move_left")
-    check(audio._gains.lanterns<theme and audio._gains.dawn>theme,"climb reverses the music blend")
+    check(gain > .15 and audio._gains.pilgrim == gain, "return climb keeps the theme at full level")
     print("Climbed from landing to ",j.actor.position)

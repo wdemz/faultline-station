@@ -255,6 +255,9 @@ func _process(delta: float) -> void:
         scale = Vector2(1.0 + _compression * 0.35, 1.0 - _compression) * perspective_scale
     if animation == &"hurt" and actor.hurt_direction * actor.facing > 0.0:
         scale.x *= -1.0
+    scale *= room_scale
+    # Keep the simulated rope grip fixed. Grounded poses pivot on the soles.
+    position.y = _feet_y + (room_scale - 1.0) * GRIP_HEIGHT if animation == &"swing" else _feet_y
     _elapsed += delta
     _cue_time += delta
     var sparks := animation == &"charge" or actor.riposte_left > 0.0
@@ -311,6 +314,8 @@ func _pose(delta: float) -> int:
             return roundi((1.0 - actor.guard_flash / Player.GUARD_FLASH_TIME) * (STRIKE_FRAMES - 1))
         &"sheathe":
             var time := _elapsed - Player.COMBO_WINDOW
+            if time < 0.0 and time + delta >= 0.0:
+                Soundscape.action("sheathe", -21)
             return roundi(maxf(0.0, time) / SHEATHE_TIME * (STRIKE_FRAMES - 1))
         &"brake":
             if _short_stop >= 0:
@@ -319,7 +324,12 @@ func _pose(delta: float) -> int:
         &"run", &"stairs":
             var steps := animation == &"stairs"
             var speed := actor.velocity.length() if steps else absf(actor.velocity.x)
-            _cycle = fposmod(_cycle + speed * delta / (STAIR_STRIDE if steps else RUN_STRIDE), 1.0)
+            # The heels plant at poses 10 and 22 in knight_run.mjs.
+            var next_cycle := _cycle + speed * delta / (STAIR_STRIDE if steps else RUN_STRIDE)
+            var foot := floori(next_cycle * 2.0 + 2.0 / 12.0)
+            if foot != floori(_cycle * 2.0 + 2.0 / 12.0):
+                Soundscape.action("boot_l" if foot % 2 else "boot_r", -23, 1.15 if steps else 1.0)
+            _cycle = fposmod(next_cycle, 1.0)
             if _cycle >= 0.25:
                 _start_stride = false
             return roundi(_cycle * FRAMES) % FRAMES
@@ -338,7 +348,10 @@ func _pose(delta: float) -> int:
             # Signed displacement works in reverse and across repeated renders
             # of one physics tick. The hand and opposite boot share a plant.
             var climb := (_grip_y - actor.global_position.y) * actor.gravity_sign()
-            _cycle = fposmod(_cycle + climb / CLIMB_STRIDE, 1.0)
+            var next_cycle := _cycle + climb / CLIMB_STRIDE
+            if floori(next_cycle * 2.0 + .5) != floori(_cycle * 2.0 + .5):
+                Soundscape.action("grip", -25)
+            _cycle = fposmod(next_cycle, 1.0)
             _grip_y = actor.global_position.y
             return CLIMB_START + roundi(_cycle * (FRAMES - CLIMB_START)) % (FRAMES - CLIMB_START)
         &"swing":

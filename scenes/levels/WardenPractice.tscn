@@ -6,3 +6,4 @@
 [node name="WardenPractice" instance=ExtResource("1")]
 script = ExtResource("2")
 initial_section = "abyss"
+character_scale_key = "warden_practice"

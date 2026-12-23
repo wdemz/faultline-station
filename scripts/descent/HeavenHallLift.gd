@@ -128,6 +128,7 @@ func _move_floor(travel: float, player_start: Vector2) -> void:
 
 func _shatter_crystal() -> void:
     _crystal.hide()
+    Soundscape.action("shatter", -12, 1.32)
     _glow.hide()
     _shatter = 0.0
 

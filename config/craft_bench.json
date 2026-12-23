@@ -1,0 +1,31 @@
+{
+  "recipes": [
+    {
+      "source": "res://progression/data/mage_recipe.tres",
+      "role": 1,
+      "tag": "印记",
+      "description": "在夜晚举行法师仪式时使用。"
+    },
+    {
+      "source": "res://progression/data/ranger_recipe.tres",
+      "role": 2,
+      "tag": "印记",
+      "description": "在夜晚举行游侠仪式时使用。"
+    },
+    {
+      "product": "tonic",
+      "materials": {"herb": 2},
+      "tag": "药剂",
+      "description": "恢复两格生命。探索中可按 V 使用。"
+    }
+  ],
+  "layout": {"slot": 48, "spacing": 106, "radius": 89},
+  "icons": {
+    "herb": {"shape": "herb", "tint": "#80ae70"},
+    "ore": {"shape": "ore", "tint": "#809cba"},
+    "wood": {"shape": "wood", "tint": "#b47a50"},
+    "tonic": {"shape": "tonic", "tint": "#54beb5", "note": 79},
+    "mage_mark": {"shape": "mage_mark", "tint": "#629dd2", "note": 76},
+    "ranger_mark": {"shape": "ranger_mark", "tint": "#77b580", "note": 74}
+  }
+}

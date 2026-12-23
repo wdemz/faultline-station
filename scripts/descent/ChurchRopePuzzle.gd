@@ -162,7 +162,8 @@ func _turn_to_wall() -> void:
         _player.visual.scale.x = 1.0
         _player.motion_action = &"wall"
         _player.velocity = Vector2.ZERO
-    _wall.start(_solved, _player.attack_in_sprite)
+    var knight := _player.visual.get_node_or_null("Knight") as Knight
+    _wall.start(_solved, _player.attack_in_sprite, knight.room_scale if knight else 1.0)
     _wall.position.x = 34.0
     _wall.modulate.a = 0.0
     _wall.show()

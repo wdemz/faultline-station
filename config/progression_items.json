@@ -89,6 +89,13 @@
       "element_type": "none",
       "is_tradeable": false,
       "is_bound": true
+    },
+    {
+      "id": "tonic",
+      "name": "露水药剂",
+      "base_value": 12,
+      "weight": 0.2,
+      "is_tradeable": true
     }
   ]
 }
