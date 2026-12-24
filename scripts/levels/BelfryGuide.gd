@@ -116,6 +116,12 @@ func _directions() -> Array:
     var feet: float = at.y + player.body_half_height()
     var rung: bool = level.progress.get(level.BELL_RUNG) == true
     goal = "穿过钟门" if rung else "登塔敲钟"
+    var chest: String = level.journey.chests.nearby()
+    if not chest.is_empty() and not level.journey.book.armory.claimed(chest):
+        target = level.journey.chests.boxes[chest].position - Vector2(0, 42)
+        if chest == "belfry_bridge":
+            return ["F", "开启武器宝箱", "A", "跟随引魂鱼小满", "D", "找旧影陪练"]
+        return ["F", "开启武器宝箱", "D", "靠近铜钟"]
     if level._on_rope:
         target = Vector2(629, 622)
         if at.x > 540:

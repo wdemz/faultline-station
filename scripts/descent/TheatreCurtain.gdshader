@@ -3,6 +3,7 @@ render_mode unshaded;
 
 uniform sampler2D stage_backdrop : source_color, filter_linear, repeat_disable;
 uniform float open_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float time = 0.0;
 
 // Bounds and silhouettes are in theatre_hall.png pixels.
 const vec2 CURTAIN_X = vec2(102.0, 444.0);
@@ -57,12 +58,16 @@ bool chair_covers(vec2 p) {
 vec3 stage_paint(vec2 p) {
 	vec2 at = (p - vec2(CURTAIN_X.x, CURTAIN_Y.x)) /
 		vec2(CURTAIN_X.y - CURTAIN_X.x, CURTAIN_Y.y - CURTAIN_Y.x);
-	// Moonlit city, upper-right panel of the vaulted interiors sheet.
-	vec2 backdrop_uv = mix(vec2(0.505, 0.005), vec2(0.995, 0.495), at);
+	// The repainted backdrop is one low-key, plague-stained skyline. It replaces
+	// the festive blue brochure city from the old vaulted-interiors sheet.
+	vec2 backdrop_uv = clamp(at, vec2(0.002), vec2(0.998));
 	float wings = 1.0 - smoothstep(0.27, 0.55, abs(at.x - 0.5));
 	float overhead_shadow = smoothstep(0.12, 0.44, at.y);
-	vec3 lit = texture(stage_backdrop, backdrop_uv).rgb * mix(0.28, 0.96, wings * overhead_shadow);
-	return mix(lit, vec3(0.14, 0.043, 0.018), smoothstep(0.96, 1.0, at.y) * 0.82);
+	vec3 lit = texture(stage_backdrop, backdrop_uv).rgb * mix(0.24, 0.95, wings * overhead_shadow);
+	// Low, creeping mist that drifts a little more on one side of the stage.
+	float veil = smoothstep(0.54, 0.98, at.y) * (0.10 + 0.045 * sin(time * 0.37 + at.x * 7.0));
+	lit = mix(lit, vec3(0.25, 0.29, 0.34), veil);
+	return mix(lit, vec3(0.075, 0.028, 0.023), smoothstep(0.96, 1.0, at.y) * 0.86);
 }
 
 vec2 cloth_sample(vec2 p, float edge, float along) {
@@ -108,5 +113,17 @@ void fragment() {
 		}
 		COLOR.rgb = mix(hall.rgb, art, smoothstep(0.0, 0.035, open_amount));
 	}
-	COLOR.rgb *= mix(0.95, 0.85, smoothstep(0.06, 0.65, max(max(COLOR.r, COLOR.g), COLOR.b)));
+	// Eerie house grade: drain the festive warmth, sink the whole hall a stop
+	// lower, then pull the edges into a cold vignette. Bright gold survives a
+	// little as tarnished brass so interaction markers remain readable.
+	vec3 c = COLOR.rgb;
+	float l = dot(c, vec3(0.24, 0.62, 0.14));
+	c = mix(c, vec3(l) * vec3(0.72, 0.84, 1.04), 0.32);
+	c *= 0.72;
+	vec2 q = (p / vec2(640.0, 360.0) - 0.5) * vec2(1.0, 1.18);
+	float vig = smoothstep(0.30, 0.77, length(q));
+	c *= 1.0 - 0.52 * vig;
+	// The edges of the proscenium breathe in and out of the dark.
+	c *= 0.965 + 0.035 * sin(time * 0.83 + p.x * 0.021 + p.y * 0.013);
+	COLOR.rgb = c;
 }

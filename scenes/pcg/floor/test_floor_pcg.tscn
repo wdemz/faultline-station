@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/pcg/floor/pcg_terrain.tscn" id="1_terrain"]
+
+[ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="7_player"]
+[ext_resource type="Script" path="res://scripts/pcg/floor/test_platform_player.gd" id="8_demo"]
+
+[node name="TestFloorPCG" type="Node2D"]
+script = ExtResource("8_demo")
+
+[node name="Terrain" parent="." instance=ExtResource("1_terrain")]
+
+[node name="Player" parent="." instance=ExtResource("7_player")]

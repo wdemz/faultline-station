@@ -6,6 +6,7 @@ import { bladeProfile, strikes, strikeFrames, strikeKey, attackPose, backSwordPo
 
 import { actionPose, climbPose, traversePose } from './knight_motion.mjs';
 import { runPose } from './knight_run.mjs';
+import { moves, weaponPose } from './weapon_moves.mjs';
 import { rad, turn, stamp, sampleKeys } from './pcg/rig.mjs';
 
 const { sin, cos, PI, round, floor, max, min, sqrt, hypot } = Math;
@@ -524,7 +525,8 @@ function chime(n) {
 // at world speed through the support portion of the cycle.
 function pose(clip,index,edit,layers,options) {
     const attacking=strikes.includes(clip);
-    const stance=stances.includes(clip);
+    const custom=moves.includes(clip);
+    const stance=stances.includes(clip)||custom;
     const t=index/((attacking || stance?strikeFrames:FRAMES)-1);
     const n=attacking?strikeKey(index):t*11;
     const phase=index/FRAMES;
@@ -622,7 +624,7 @@ function pose(clip,index,edit,layers,options) {
         front=[3+6*b,-6-3*c]; rear=[14+8*b,-8+4*c]; fa=0.4;
         nearHand=[0,-54]; farHand=[0,-61]; bend=-1; reach=-0.8; wind=0.46; lift=11+4*b;
     } else if(attacking || stance) {
-        const data=attacking?attackPose(clip,n):clip==='sheathe'?sheathePose(t):defensePose(clip,t);
+        const data=custom?weaponPose(clip,index):attacking?attackPose(clip,n):clip==='sheathe'?sheathePose(t):defensePose(clip,t);
         ({hip,lean,nod,front,rear,fa,ra,nearHand,farHand,blade,length,bladeReveal,
             wind,lift,bend,reach,mounted,back=false,twist=0}=data);
     } else if (['hammer','interact','hurt','vault'].includes(clip)) {
@@ -678,7 +680,7 @@ function pose(clip,index,edit,layers,options) {
     const duet=ballroomClips.includes(clip) || clip==='dance' || clip==='bow';
     const curled=['vault','mantle','pickup','death'].includes(clip);
     const tuck=grip||back ? 1 : duet ? .75 : curled ? min(1,max(0,lean*1.3)) : 0;
-    if(!grip && !duet && !back && tuck<.95) {
+    if(!options.freeHand && !grip && !duet && !back && tuck<.95) {
         // Keep the empty scabbard on the harness during cuts. Tilt it clear
         // of the floor as the hips drop, and tuck it in during a roll.
         const {grip:socket,angle}=backSwordPose(hip,lean);
@@ -695,7 +697,7 @@ function pose(clip,index,edit,layers,options) {
         line(sun,end-6,-2,end-2,0,end-6,2);
         line(teal,11,-1,end-10,-1);
     }
-    if(mounted || (blade===undefined && !back && !grip && !duet)) {
+    if(!options.freeHand && (mounted || (blade===undefined && !back && !grip && !duet))) {
         // Seat the grip behind the shoulder.
         const {grip:handle,angle}=backSwordPose(hip,lean);
         // Belt the grip flat against the upper back on a vault. Keep
@@ -732,7 +734,7 @@ function pose(clip,index,edit,layers,options) {
     if(!mounted && blade!==undefined && !replaces('wrist')) {
         const heat=clip==='charged'?3:clip.startsWith('charge')?floor(t*3):0;
         const flash=attacking?max(0,1-Math.abs(n-6)/1.6):0;
-        sword(nearHand,blade,mix(20,length,smooth(bladeReveal)),heat,flash,
+        if(!options.freeHand) sword(nearHand,blade,mix(20,length,smooth(bladeReveal)),heat,flash,
             ['charged','chain_5','finisher'].includes(clip));
         glove(farHand,true);
     }
@@ -752,7 +754,10 @@ function pose(clip,index,edit,layers,options) {
         const axis=name==='torso'||name==='head'?-PI/2:['wrist','foot','farFoot'].includes(name)?0:PI/2;
         sockets[name]=[p,Math.atan2(q[1]-p[1],q[0]-p[0])-axis];
     }
-    return {rig,sockets};
+    // 以鞋底为原点，导出经过骨骼编辑的真实握点、手腕朝向和透视长度。
+    const weapon=[...nearHand.map(round),round((blade??wrist)*10000)/10000,round(length??0)];
+    if(custom) weapon.push(...farHand.map(round));
+    return {rig,sockets,weapon};
 }
 
 
@@ -761,7 +766,8 @@ export const sheets=[
     {name:'knight_strikes',rows:strikes,w:W,h:H,fx:X,fy:Y,count:strikeFrames,vertical:true},
     {name:'knight_stances',rows:stances,w:W,h:H,fx:X,fy:Y,count:strikeFrames,vertical:true}
 ];
-export function layout(clip) { return sheets.find(s=>s.rows.includes(clip)); }
+export const arsenal={name:'knight_arsenal',rows:moves,w:W,h:H,fx:X,fy:Y,count:strikeFrames,vertical:true};
+export function layout(clip) { return moves.includes(clip)?arsenal:sheets.find(s=>s.rows.includes(clip)); }
 
 function composite(x,y,data,k) {
     x+=X; y+=Y;
@@ -772,15 +778,15 @@ function composite(x,y,data,k) {
 }
 
 // Return a tightly cropped RGBA cell for both Canvas and the PNG encoder.
-export function render(clip,n,project={}) {
+export function render(clip,n,project={},freeHand=false) {
     const {w,h,fx,fy,count}=layout(clip);
     const options=project.clips?.[clip]||{};
     const layers=(project.layers||[]).filter(l=>!l.hidden && (!l.clip||l.clip===clip)
-        && (l.frame==null||l.frame===n));
+        && (l.frame==null||l.frame===floor(n)));
     const edit=sampleKeys(options,n,count);
     overflow=false;
     frame.fill(0);
-    const {rig,sockets}=pose(clip,n,edit,layers,options);
+    const {rig,sockets,weapon}=pose(clip,n,edit,layers,freeHand?{...options,freeHand}:options);
     for(const layer of layers) {
         if(layer.replace && layer.slot==='root') {frame.fill(0);overflow=false;}
         stamp(layer,sockets[layer.slot],composite);
@@ -796,10 +802,10 @@ export function render(clip,n,project={}) {
         pixels[k+3]=(color>>>24)||255;
     }
     // Final pixel touch-ups stay in cell space, independent of the rig.
-    for(const [i,color] of Object.entries(options.paint?.[n]||{})) {
+    for(const [i,color] of Object.entries(options.paint?.[floor(n)]||{})) {
         const k=4*i;
         if(color<0) pixels.fill(0,k,k+4);
         else pixels.set([color>>>16,(color>>>8)&255,color&255,255],k);
     }
-    return {pixels,rig,sockets,edit,overflow,w,h,fx,fy};
+    return {pixels,rig,sockets,weapon,edit,overflow,w,h,fx,fy};
 }

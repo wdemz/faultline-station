@@ -65,6 +65,7 @@ func _run() -> void:
     knight = load("res://scripts/player/Knight.gd").new()
     knight.actor = player
     player.visual.add_child(knight)
+    knight.inbetweens = "--inbetweens" in OS.get_cmdline_user_args()
     player.attack_started.connect(func(): starts.append(Engine.get_physics_frames()))
     player.attack_hit_frame.connect(func(_bounds): hits.append(player.attack_clip))
     await _frames(4)
@@ -200,6 +201,8 @@ func _check_boss() -> void:
     var level = load("res://scenes/levels/Treasury.tscn").instantiate()
     root.add_child(level)
     player = level.player
+    player.equip_weapon(preload("res://scripts/weapon/WeaponGenerator.gd").generate(45))
+    level.journey.book.combat_rng.seed = 45 ^ 0x41B723F5
     var boss = level._treasury._canon
     await _frames(8)
     var hp: float = player.health

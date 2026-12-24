@@ -1,3 +1,5 @@
 backup/
 draft.json
+initial.json
+revision.json
 *.tmp

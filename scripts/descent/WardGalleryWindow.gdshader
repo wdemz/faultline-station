@@ -6,6 +6,10 @@ uniform sampler2D sky : source_color, filter_nearest, repeat_disable;
 uniform sampler2D islands : source_color, filter_nearest, repeat_disable;
 uniform float wall_uv_height = 1.0;
 uniform float camera_travel = 0.0;
+// The ward was repainted after the long night: the stone is kept in damp shadow
+// while the view outside is a blood-lit, smoke-stained city of crooked spires.
+uniform float vista_exposure = 0.80;
+uniform float wall_dim = 0.82;
 
 void fragment() {
     vec2 wall_uv = UV / vec2(1.0, wall_uv_height);
@@ -18,7 +22,9 @@ void fragment() {
         float island_shift = round(clamp(camera_travel * 0.24 - 22.0, -42.0, 42.0)) / 536.0;
         vec3 distant = texture(sky, view - vec2(sky_shift, 0.0)).rgb;
         vec4 near_land = texture(islands, view - vec2(island_shift, 0.0));
-        vec3 vista = mix(distant, near_land.rgb, near_land.a);
-        COLOR.rgb = mix(COLOR.rgb, vista, opening);
+        vec3 vista = mix(distant, near_land.rgb, near_land.a) * vista_exposure;
+        COLOR.rgb = mix(COLOR.rgb * wall_dim, vista, opening);
+    } else {
+        COLOR.rgb *= wall_dim;
     }
 }

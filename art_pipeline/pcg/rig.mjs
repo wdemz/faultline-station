@@ -16,7 +16,7 @@ export function sampleKeys(clip={}, n, count) {
     const {keys={},mode='smooth'}=clip;
     if(keys[n]) return {...keys[n]};
     if(mode==='single') return {};
-    let a=n, b=n;
+    let a=Math.floor(n), b=Math.ceil(n);
     while(a>0 && !keys[a]) --a;
     while(b<count-1 && !keys[b]) ++b;
     const prev=keys[a]||{}, next=keys[b]||{};

@@ -102,6 +102,7 @@ func setup(parent) -> void:
     border.setup(self)
     actor.floor_impact.connect(_land)
     actor.attack_hit_frame.connect(_gust)
+    actor.shot_released.connect(_gust)
 
 func _wire_y(x: int) -> float:
     return roundf(9+45*sin((x-119)*PI/407.0))

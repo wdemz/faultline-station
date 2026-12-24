@@ -25,6 +25,7 @@ const PATCH_FIELDS := [
 const PATCH := {"x":0,"y":0,"sx":76,"sy":76,"angle":0,"edge":75,"light":28,"warm":0,"sat":100}
 
 static func fields(key: String, is_room: bool) -> Array:
+    if key.begins_with("@tween/"): return [["enabled","补帧",0,1,1]]
     if key.begins_with("@avatar/"): return [["percent","角色大小 %",50,200,1]]
     if is_room: return ROOM_FIELDS
     if key.begins_with("#"): return DETAIL_FIELDS

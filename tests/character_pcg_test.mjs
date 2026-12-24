@@ -7,6 +7,10 @@ import { validate } from '../art_pipeline/pcg/server.mjs';
 
 const keys={0:{arm:0},10:{arm:30}};
 assert.equal(sampleKeys({keys},5,24).arm,15);
+assert.equal(sampleKeys({keys},2.5,24).arm,4.6875);
+assert.equal(sampleKeys({keys,mode:'hold'},9.5,24).arm,0);
+assert.notDeepEqual(render('run',5.5).pixels,render('run',5).pixels);
+assert.notDeepEqual(render('attack',14.5).pixels,render('attack',15).pixels);
 assert.equal(sampleKeys({keys,mode:'hold'},6,24).arm,0);
 assert.equal(sampleKeys({keys,mode:'single'},6,24).arm,undefined);
 const project={version:1,scales:{'03':1.4},clips:{run:{keys}},layers:[]};

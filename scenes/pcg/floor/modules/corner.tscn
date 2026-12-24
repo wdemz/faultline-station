@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/pcg/floor/platform_pattern.gd" id="1_pattern"]
+
+[node name="RiseLeft" type="Node2D"]
+script = ExtResource("1_pattern")
+ledges = Array[Rect2i]([Rect2i(0, 1, 2, 1), Rect2i(2, 3, 2, 1)])

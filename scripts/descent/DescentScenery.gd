@@ -25,6 +25,7 @@ const ChurchRelief = preload("res://scripts/descent/ChurchRelief.gd")
 const LowerGallery := preload("res://scripts/descent/LowerGallery.gd")
 const VISTAS := "res://assets/descent/vistas/"
 const THEATRE_STAGE_BACKDROP := preload(VISTAS + "vaults.png")
+const THEATRE_STAGE_VISTA := preload("res://assets/descent/details/theatre_stage_eerie.png")
 const SHAFTS := preload(VISTAS + "shafts.png")
 const PIERS := preload(VISTAS + "piers.png")
 const WORKSHOP_BENCH := preload(CUTOUTS + "07_bench.png")
@@ -43,8 +44,8 @@ const BRIDGE_PROP_SHIFTS := Vector2(28, -48)
 const INFIRMARY_PAINTING := preload(ART + "04/moon_gallery.png")
 const GALLERY_WINDOW := preload("res://scripts/descent/WardGalleryWindow.gdshader")
 const GALLERY_WINDOW_MASK := preload(ART + "04/gallery_window_mask.png")
-const GALLERY_SKY := preload(ART + "04/gallery_sky_v2.png")
-const GALLERY_ISLANDS := preload(ART + "04/gallery_islands_v2.png")
+const GALLERY_SKY := preload(ART + "04/gallery_sky_blood.png")
+const GALLERY_ISLANDS := preload(ART + "04/gallery_islands_blood.png")
 const GALLERY_IVY := preload(ART + "04/gallery_ivy.png")
 const BALCONY_PIER_WIDTH := 164.0
 # The shafts of the columns sit inside their wider capitals at platform height.
@@ -84,6 +85,7 @@ var _anatomy_props: AnatomyTheatreProps
 var _rain_materials: Array[ShaderMaterial] = []
 var _rain_time := 0.0
 var _curtain_tween: Tween
+var _theatre_time := 0.0
 var _stair_view: ShaderMaterial
 var _view_actor: CharacterBody2D
 
@@ -134,7 +136,7 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
         if art == "06":
             theatre_curtain = ShaderMaterial.new()
             theatre_curtain.shader = THEATRE_CURTAIN
-            theatre_curtain.set_shader_parameter("stage_backdrop", THEATRE_STAGE_BACKDROP)
+            theatre_curtain.set_shader_parameter("stage_backdrop", THEATRE_STAGE_VISTA)
             _sprite(THEATRE_HALL, room_origin, -8).material = theatre_curtain
             _add_theatre_spectators(room_origin)
             continue
@@ -196,7 +198,12 @@ func build(data: Dictionary, active_camera: Camera2D, player: CharacterBody2D = 
             elif art == "S4":
                 var well: Texture2D = load(GROUND + "S4_well.png")
                 _sprite(well, origin + Vector2(0, room_size.y - well.get_height()), -8)
-            _fit_recess(back, art)
+            # The clinic is already a complete painted room (plaster, sink,
+            # cabinets, shelves). The old recess inlay blew the shelf vignette
+            # up to a giant arcade in the middle of the room, so leave the
+            # painting whole and let the physical props sit on its floor.
+            if art != "08":
+                _fit_recess(back, art)
             if art == "S3":
                 _stair_view = back.material
         if offsets.has("middle") and art != "12":
@@ -578,18 +585,19 @@ func _update_stair_view() -> void:
 func _update_theatre_view() -> void:
     if not theatre_exterior or not theatre_exterior.is_visible_in_tree():
         return
-    var eye_x := camera.get_screen_center_position().x
-    # The camera reaches its right limit before the player reaches the theatre.
-    if is_instance_valid(_view_actor):
-        eye_x = lerpf(eye_x, _view_actor.global_position.x, 0.5)
-    # Ease out before the painted side walls of the atlas enter the opening.
-    var scroll := 28.0 * tanh((eye_x - THEATRE_ARCH_X) / 175.0)
-    (theatre_exterior.material as ShaderMaterial).set_shader_parameter("skyline_scroll", scroll)
+    # The city inside the rain-gate is now a real threshold, not a sliding
+    # backdrop. Lock the vista to the painted opening (it still travels with
+    # the camera as part of the wall), so it cannot slip or change scale as
+    # the knight walks across the porch.
+    (theatre_exterior.material as ShaderMaterial).set_shader_parameter("skyline_scroll", 0.0)
 
 
 func _process(delta: float) -> void:
     _update_stair_view()
     _update_theatre_view()
+    if theatre_curtain:
+        _theatre_time += delta
+        theatre_curtain.set_shader_parameter("time", _theatre_time)
     if not _rain_materials.is_empty() and (not theatre_exterior or theatre_exterior.is_visible_in_tree()):
         _rain_time += delta
         for material in _rain_materials:
@@ -914,5 +922,5 @@ func _fit_recess(surface: Sprite2D, art: String) -> void:
     var profiles := ["01", "01_02", "", "02_03", "05", "05_06", "06_07", "07", "08", "12", "S3", "S4"]
     light.set_shader_parameter("recess", profiles.find(art) + 1)
     light.set_shader_parameter("inlay", sheet)
-    if art in ["01", "01_02"]:
+    if art == Layout.HEAVEN_HALL:
         _distant_openings.append(surface)

@@ -10,6 +10,7 @@
 <h1>骑士动作工坊</h1><b class="badge">PCG</b><span class="sep"></span><span class="sub">逐神终焉</span>
 <span class="grow"></span><small id="status">读取工程…</small>
 <button id="undo" title="撤销 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Y">↷</button>
+<button id="versions">版本</button>
 <button id="save" title="Ctrl+S · 保存到本地工程">保存草稿</button>
 <button id="apply" class="gold">应用到游戏</button>
 </header>
@@ -89,6 +90,14 @@
 </footer>
 </main>
 <div id="toast" hidden></div>
+<dialog id="snapshots">
+<h2>角色工程版本</h2>
+<p>保存整套动作、图层和场景倍率。切换后可用 Ctrl + Z 撤销，点「应用到游戏」才会更新工程资源。</p>
+<div class="pair"><button data-load="initial">切至初版</button><button data-save="initial">存为初版</button></div>
+<div class="pair"><button data-load="revision">切至改版</button><button data-save="revision">存为改版</button></div>
+<p id="versionStatus" role="status">游戏里的现场记录和场景版本请在 F3 面板查看。</p>
+<form method="dialog" class="pair"><button>返回工坊</button></form>
+</dialog>
 <dialog id="confirm">
 <h2>应用到游戏</h2>
 <p>保存草稿并更新场景倍率。修改过的动作与素材会重新绘制到骑士图集，首次写入前自动备份。游戏里的动作时长与判定保持不变。</p>

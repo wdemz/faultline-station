@@ -1,5 +1,6 @@
 extends Control
 const Style = preload("res://scripts/ui/BelfryStyle.gd")
+const FX = preload("res://scripts/weapon/ElementFX.gd")
 const PORTRAIT = preload("res://assets/descent/player/knight_portrait.png")
 var journey
 var health_lag := 0.0
@@ -56,6 +57,8 @@ func _draw() -> void:
     var baseline := Vector2(54+11*maximum,22)
     draw_string_outline(get_theme_default_font(),baseline,text,0,-1,11,4,Style.INK)
     draw_string(get_theme_default_font(),baseline,text,0,-1,11,Style.PAPER)
+    if actor.equipped_weapon:
+        _element(actor.equipped_weapon.element, Vector2(157,25))
     for i in 2:
         var amount: float = book.pool.stamina if i == 0 else book.pool.mana
         var color: Color = Style.SEA if i==0 else Color("#9bb5ff")
@@ -68,17 +71,17 @@ func _draw() -> void:
     Style.fade(self,Rect2(0,0,33,size.x),Color("#050a17ed"),Color("#050a1700"))
     draw_set_transform(Vector2.ZERO)
     var info := "%s   ·   %s" % [book.CLASSES[book.role],book.time_text()]
-    var shortcuts := "B  行记     Y  罗盘     M  地图     Esc  暂停"
+    var shortcuts := "O  武器    B  行记    Y  罗盘    M  地图    Esc  暂停"
     if foe:
         _enemy(foe)
         info = ""
         for n in (5 if book.divine else 4):
             var skill: String = journey.SKILLS[book.role][n] if n < 4 else "神力"
             info += OS.get_keycode_string(journey.KEYS[n])+" "+(skill if book.cooldown[n] <= 0 else "%.1f" % book.cooldown[n])+"     "
-        shortcuts = "V  药剂 ×%d     Esc  暂停" % book.bag.tonic
+        shortcuts = "O  武器    V  药剂 ×%d    Esc  暂停" % book.bag.tonic
     elif journey.level.section == "sky_belfry":
         info = "C  听小满说"
-        shortcuts = "B  行记     M  地图     Esc  暂停"
+        shortcuts = "O  武器    B  行记    M  地图    Esc  暂停"
     elif Soundscape.companion:
         shortcuts = "C  听小满说   "+shortcuts
     if book.gallery_open():
@@ -90,6 +93,9 @@ func _draw() -> void:
         var copy := info if i==0 else shortcuts
         draw_string_outline(get_theme_default_font(),pos,copy,0,-1,11,3,Style.INK)
         draw_string(get_theme_default_font(),pos,copy,0,-1,11,Style.GOLD if i==0 else Style.PAPER)
+
+func _element(kind: int, at: Vector2) -> void:
+    draw_texture_rect_region(FX.ICONS,Rect2(at,Vector2(16,16)),Rect2(16*kind,0,16,16))
 
 func _enemy(foe) -> void:
     var x := floorf(size.x/2)
@@ -109,3 +115,10 @@ func _enemy(foe) -> void:
     if foe.room == "13":
         for k in [-1,1]: draw_line(Vector2(x+k*31,25),Vector2(x+k*31,32),Style.INK,2)
     for k in [-1,1]: Style.gem(self,Vector2(x+k*96,28),4,Style.GOLD)
+    var effects = foe.elements
+    var active := [effects.burns, effects.chill, effects.shock, effects.poisons]
+    var edge := x+104
+    for i in active.size():
+        if active[i] > 0:
+            _element(i,Vector2(edge,18))
+            edge += 17

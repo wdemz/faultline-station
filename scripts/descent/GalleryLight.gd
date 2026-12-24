@@ -23,9 +23,9 @@ func _draw() -> void:
         draw_circle(at,14,Style.INK)
         draw_arc(at,12,0,TAU,32,color,1.2,true)
         Style.gem(self,at,5,color,1.6)
-    for i in 76:
+    for i in 152:
         var x := fposmod(127*i+7*clock+12*sin(clock+i),960)
-        var y := 300-fposmod(71*i+clock*(6+i%7),308)
+        var y := 300-fposmod(71*i+clock*(6+i%7),654)
         draw_circle(Vector2(x,y),1.3 if i%5==0 else .7,Color(tint,.45+.32*sin(i+clock)))
     var center := Vector2(480,117+sin(clock*1.6)*3)
     for r in range(5,40,5):

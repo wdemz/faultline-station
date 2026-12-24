@@ -24,6 +24,17 @@ func setup(scene) -> void:
     add_child(echo)
     Knight.configure_sprite(echo)
     player.attack_hit_frame.connect(_answer)
+    add_to_group(&"weapon_projectile_targets")
+
+
+func projectile_bounds(shooter: Node, _airborne: bool) -> Rect2:
+    if shooter != player or not nearby() or windup > 0 or recovery > 0:
+        return Rect2()
+    return Rect2(global_position - Vector2(18, 76), Vector2(36, 76))
+
+
+func receive_projectile(_damage: int) -> void:
+    _answer(Rect2(position - Vector2(18, 76), Vector2(36, 76)))
 
 
 func nearby() -> bool:

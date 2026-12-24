@@ -4,6 +4,7 @@ const Chronicle = preload("res://scripts/journey/Chronicle.gd")
 const Witness = preload("res://scripts/journey/Witness.gd")
 const Warden = preload("res://scripts/journey/Warden.gd")
 const Journal = preload("res://scripts/journey/Journal.gd")
+const Inventory = preload("res://scripts/weapon/WeaponInventory.gd")
 const CraftingBench = preload("res://scripts/journey/CraftingBench.gd")
 const RelicArt = preload("res://scripts/journey/RelicArt.gd")
 var awakened := ""
@@ -37,6 +38,7 @@ const COOLDOWNS := [2.0, 10.0, 3.0, 15.0, 5.0]
 var level
 var actor
 var book := Chronicle.new()
+var chests := preload("res://scripts/weapon/WeaponChests.gd").new()
 var continents := preload("res://scripts/journey/Continents.gd").new()
 var menu: Journal
 var bench: CraftingBench
@@ -68,6 +70,9 @@ func setup(scene) -> void:
     add_child(book.pool)
     stones = STONES.get(scene.section, {})
     book.restore(scene.progress.get("journey"), scene.section)
+    actor.equip_weapon(book.armory.current(), book.combat_rng)
+    add_child(chests)
+    chests.setup(self)
     add_child(continents)
     continents.setup(self)
     if scene.progress.get("treasury_canon_crown") == true:
@@ -115,6 +120,9 @@ func setup(scene) -> void:
 
 func update_stats() -> void:
     actor.tuning.max_health = int(level._base_player_tuning.max_health) + book.bonus_health()
+    if level.progress.get("gift_"+Layout.WELL)==true: actor.tuning.max_health += 1
+    book.pool.mana_regen = 7.0 if level.progress.get("gift_"+Layout.STARS)==true else 5.0
+    book.pool.movement_stamina_drain = 6.0 if level.progress.get("gift_"+Layout.PORT)==true else 9.0
     actor.set_health(actor.health)
     level._refresh_pause_abilities()
 
@@ -179,6 +187,10 @@ func warden_retry_position() -> Vector2:
     return Vector2(x, Layout.CELLAR_FLOOR - actor.body_half_height())
 
 func interact() -> void:
+    var chest := chests.nearby()
+    if not chest.is_empty():
+        _open_chest(chest)
+        return
     var id := nearby()
     if id.is_empty() or foe or rite >= 0 or not actor.is_on_floor():
         return
@@ -197,10 +209,78 @@ func interact() -> void:
         foe.escaped.connect(_abandon)
         if id == "10":
             tell("看守  「那盏灯……他们都回家了？」" if aided else "看守  「报上床号。我替你开门。」")
+        elif id == "11":
+            for order in [1,2]:
+                var echo := preload("res://scripts/journey/FacelessEcho.gd").new()
+                add_child(echo)
+                echo.bind(foe,order)
+            tell("击碎残影可伤及无面者，雷电能在三者间跳跃")
         else:
             tell(Witness.HINTS.get(id, "红线合拢时格挡或跳跃，紫光只能跳开"))
     else:
         collect(id)
+
+func _open_chest(key: String) -> void:
+    if key in book.armory.salvaged:
+        return
+    var index := book.armory.sources.find(key)
+    var feedback := ""
+    if index == -1:
+        var weapon := book.weapon_for_chest(key)
+        if not book.armory.add(key, weapon):
+            tell("武器未能生成，宝箱仍可开启")
+            return
+        index = book.armory.weapons.size() - 1
+        chests.refresh(key)
+        Soundscape.cue("relic")
+        feedback = "已收入背包  ·  已保存" if level.save_progress() == OK else "已收下，保存失败，关闭后按 F5 重试"
+    menu.open(Journal.WEAPONS, index, feedback)
+
+
+func equip_from_bag(index: int) -> String:
+    if level.transferring or level.finished or actor.health <= 0:
+        return "当前无法换装"
+    if not book.armory.select(index):
+        return "当前已装备"
+    actor.equip_weapon(book.armory.current())
+    Soundscape.cue("accept", -16)
+    if level.save_progress() != OK:
+        return "换装成功，保存失败，关闭后按 F5 重试"
+    return "已装备%s  ·  已保存" % book.armory.current().display_name()
+
+
+func forge_weapon(index: int, work: Inventory.Work, slot: int) -> String:
+    if level.transferring or level.finished or actor.health <= 0:
+        return "当前无法锻造"
+    var bag := book.armory
+    var reason := bag.blocked(index, work, slot)
+    if not reason.is_empty():
+        return reason
+    # 快照包含来源、完整词条和材料。存档写入失败就撤回整个操作。
+    var before := bag.snapshot()
+    var old := bag.weapons[index]
+    if not bag.forge(index, work, slot):
+        return "锻造失败，材料未消耗"
+    if level.save_progress() != OK:
+        bag.restore(before, Chronicle.Weapons.generate(book.weapon_seed), book.weapon_seed)
+        actor.equip_weapon(bag.current())
+        return "保存失败，操作已撤回"
+    if actor.equipped_weapon != bag.current():
+        actor.equip_weapon(bag.current())
+    Soundscape.cue("accept", -16)
+    var message := ""
+    match work:
+        Inventory.Work.UPGRADE:
+            message = "强化成功   " + bag.weapons[index].display_name()
+        Inventory.Work.REROLL:
+            if slot == Inventory.ELEMENT_SLOT:
+                message = "元素重铸   %s → %s" % [old.effect_text(), bag.weapons[index].effect_text()]
+            else:
+                message = "重铸成功   %s → %s" % [old.affixes[slot].name_cn, bag.weapons[index].affixes[slot].name_cn]
+        Inventory.Work.SALVAGE:
+            message = "已分解%s   锻晶 +%d" % [old.display_name(), Inventory.salvage_yield(old)]
+    return message + "   ·   已保存"
+
 
 func _victory(id: String) -> void:
     foe = null
@@ -473,8 +553,29 @@ func _draw_meters() -> void:
         copy = foe.phase_hint()
     elif message_left > 0:
         copy = message
+    elif level.section != Layout.BELFRY and not chests.nearby().is_empty():
+        copy = chests.hint()
     elif not field_hint.is_empty():
         copy = field_hint
+    elif level.section in Layout.WEST:
+        copy = level._west.hint()
+    elif level.section == Layout.COURT:
+        copy = level._court.hint()
+    elif level.section in Layout.SECRET_ROOMS and level.nearby_route.is_empty():
+        copy = level._secret.movement_hint()
+    elif level.section == Layout.ATTIC and actor.position.y > Layout.ATTIC_DECK.position.y:
+        copy = "贴近右侧金色石壁，按住 D + W 攀上横梁"
+    elif level.section == Layout.WARD_LOFT and actor.position.y > Layout.WARD_DECK.position.y:
+        copy = "在月光下起跳，升到最高处再按一次空格"
+    elif level.section == "S4" and level.nearby_route.is_empty() and level.progress.get("cache_"+Layout.HIDDEN_LEDGE) != true:
+        if actor.position.y > Layout.SHAFT_STEP.position.y and actor.position.x > 375:
+            copy = "右侧有浮尘向上飘  ·  试试二段跳" if AbilityManager.has_ability("double_jump") else "断阶太高  ·  需要二段跳"
+        elif actor.position.y < Layout.SHAFT_STEP.position.y and actor.position.x > 355:
+            copy = "左上方有光  ·  向左二段跳"
+    elif level.section == Layout.FLY_LOFT and actor.position.x > Layout.GAP_RIGHT and actor.position.x < 970 and level.progress.get(Layout.LADDER_OPEN) != true:
+        copy = "踩到铜色踏板时，面向左按 K 冲过断轨"
+    elif level.section == Layout.BED_SHAFT and actor.position.y > Layout.CAGE_TOP and level.progress.get(Layout.CAGE_OPEN) != true and actor.position.x > 200:
+        copy = "贴住右侧铆钉墙，按住 D + W 攀至井顶"
     elif level.section == "S3" and level.nearby_route.is_empty() and not level.transferring:
         if actor.position.x > 567:
             copy = "按 A 回到蓝色门前"

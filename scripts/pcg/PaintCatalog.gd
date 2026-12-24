@@ -1,4 +1,4 @@
-extends RefCounted
+﻿extends RefCounted
 ## Object silhouettes in the source painting, before region cropping, camera zoom
 ## and parallax. A donor offset copies adjacent clean pixels. "clear" uncovers
 ## a lower layer, while "row"/"column" continue lines through the vacated area.
@@ -224,7 +224,7 @@ func _upper(asset: String) -> void:
             for x in [441,580]: lamp(x,142,164,11,34,"column")
             poly("三头路灯",[209,145,219,145,222,136,231,136,234,145,244,145,242,172,232,180,232,248,239,260,216,260,222,248,222,181,210,173],"row")
             oval("门楣竖琴",541,40,17,22)
-            for x in [444,627]: oval("金色尖饰",x,31,13,21)
+            for x in [444,627]: oval("金色尖饰",x,28 if x==444 else 31,13,21)
         "details/theatre_hall":
             for x in [257,308,359]:
                 poly("舞台座椅",[x-17,245,x-14,229,x-19,225,x-13,220,x-14,207,x,198,x+14,207,x+13,220,x+19,225,x+14,229,x+17,245],Vector2i(-129 if x<320 else -154,0))

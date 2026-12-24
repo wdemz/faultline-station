@@ -18,6 +18,8 @@ const HINTS := {"06":"W 合幕可压制观众，紫光需要跳开",
     "13":"先用重击破开金甲，留意它换色后的攻势"}
 signal cleared
 signal escaped
+const Strike = preload("res://scripts/weapon/ElementStrike.gd")
+var elements := preload("res://scripts/weapon/ElementStatus.gd").new()
 
 var actor
 var room: String
@@ -53,6 +55,8 @@ func begin(owner_level, id: String, at: Vector2, aided: bool) -> void:
     z_index = 5
     _setup_appearance()
     actor.attack_hit_frame.connect(_blade)
+    add_to_group(&"weapon_projectile_targets")
+    add_to_group(Strike.GROUP)
     recovery = 0.6
 
 func _setup_appearance() -> void:
@@ -67,8 +71,31 @@ func _hurtbox() -> Rect2:
 
 func _blade(bounds: Rect2) -> void:
     if hp > 0 and bounds.intersects(_hurtbox()):
-        reflections += 1
-        hit(actor.attack_damage())
+        receive_weapon_hit(actor.attack_damage(),actor.active_strike)
+
+func projectile_bounds(shooter: Node, _airborne: bool) -> Rect2:
+    if shooter != actor or hp <= 0 or not is_visible_in_tree() or level.transferring:
+        return Rect2()
+    var box := _hurtbox()
+    box.position += global_position - position
+    return box
+
+func receive_projectile(damage: int) -> void:
+    receive_weapon_hit(damage,null)
+
+func receive_weapon_hit(damage: int, strike: Strike) -> void:
+    reflections += 1
+    hit(damage,strike)
+
+func element_center() -> Vector2:
+    return _hurtbox().get_center() + global_position - position
+
+func element_alive() -> bool:
+    return hp > 0 and not is_queued_for_deletion() and not level.transferring and actor.health > 0
+
+func element_damage(damage: int) -> void:
+    # 二次伤害仍走原有破甲、转阶段和胜利结算，不增加镜像挥击次数。
+    hit(damage)
 
 func phase_hint() -> String:
     if hp > 16:
@@ -77,7 +104,7 @@ func phase_hint() -> String:
         return "凡间   /   每两击引出紫光，跳开"
     return "冥域   /   红紫交替，命中夺取法力"
 
-func hit(damage: int) -> void:
+func hit(damage: int, strike: Strike = null) -> void:
     if hp <= 0:
         return
     flash = 0.15
@@ -91,6 +118,8 @@ func hit(damage: int) -> void:
     mood = mini(100, mood + 12 * damage)
     var before := hp
     hp = maxi(0, hp - damage)
+    if strike:
+        strike.landed(self,before-hp)
     if room == "13" and ((before > 16 and hp <= 16) or (before > 8 and hp <= 8)):
         windup = 0
         recovery = 0.65
@@ -113,10 +142,13 @@ func _physics_process(delta: float) -> void:
         escaped.emit()
         queue_free()
         return
+    elements.advance(self,delta)
+    if hp <= 0:
+        return
     flash = maxf(0.0, flash - delta)
     frozen = maxf(0.0, frozen - delta)
     queue_redraw()
-    _advance(delta, actor.position.x - position.x)
+    _advance(delta * elements.speed, actor.position.x - position.x)
 
 func _advance(delta: float, distance: float) -> void:
     impact = maxf(0.0, impact - delta)

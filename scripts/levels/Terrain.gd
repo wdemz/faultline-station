@@ -22,9 +22,11 @@ func build(data: Dictionary) -> void:
     # These sections draw their solid surfaces directly in the scenery.
     $Ground.visible = data.get("section") not in [
         "heaven", "mortal", "06_07", "abyss", "B1", "bridge_gate", "B2", "E1", "E2", "E3", "S3", "return", "S4",
-        Layout.HEAVEN_HALL, Layout.WORKSHOP, Layout.CLINIC, Layout.GALLERY,
+        Layout.HEAVEN_HALL, Layout.WORKSHOP, Layout.CLINIC, Layout.GALLERY, Layout.FLY_LOFT, Layout.BED_SHAFT,
+        Layout.ATTIC, Layout.WARD_LOFT, Layout.ORGAN, Layout.HOLD, Layout.COURT,
+        Layout.STARS, Layout.PORT, Layout.WELL,
     ]
-    $Walls.visible = data.get("section") != "S4"
+    $Walls.visible = data.get("section") not in ["S4", Layout.BED_SHAFT, Layout.ATTIC, Layout.ORGAN, Layout.HOLD, Layout.PORT]
 
 ## Map edges block movement at any height, including above the visible room.
 func _add_side_bounds(bounds: Vector2) -> void:

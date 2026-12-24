@@ -4,7 +4,7 @@ var Warden
 
 func pit(aided := false) -> void:
     await enter("abyss", {"anatomy_floor_broken":true, "position":[1370,622],
-        "journey":{"records":["08"] if aided else []}})
+        "journey":{"weapon_seed":"45","records":["08"] if aided else []}})
     await frames(8)
     await tap(KEY_F)
     check(is_instance_of(j.foe, Warden), "arena starts at the key")

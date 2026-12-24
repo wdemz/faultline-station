@@ -181,6 +181,7 @@ func configure(keys: PackedVector2Array, black: Array[int], white: Array[int],
     add_child(_figure)
     _figure.animate(Pose.REST, 1.0, 0.0, false, 0.0)
     _player.attack_hit_frame.connect(_on_player_attack)
+    add_to_group(&"weapon_projectile_targets")
     if _progress.get(CLEARED_FLAG) == true:
         _restore_reward()
     hide()
@@ -1110,6 +1111,18 @@ func _core_open() -> bool:
     return _elapsed + 0.000001 < _core_until and phase in [Phase.INTRO, Phase.VARIATION]
 
 
+func projectile_bounds(shooter: Node, airborne: bool) -> Rect2:
+    if shooter != _player or not is_visible_in_tree() or not _core_open():
+        return Rect2()
+    if _pose != Pose.SPOTLIGHT and not airborne:
+        return Rect2()
+    return Rect2(_figure.core_point() - Vector2(12, 12), Vector2(24, 24))
+
+
+func receive_projectile(damage: int) -> void:
+    _damage_core(damage)
+
+
 func _on_player_attack(slash: Rect2) -> void:
     if not visible or phase not in [Phase.INTRO, Phase.VARIATION]:
         return
@@ -1117,16 +1130,7 @@ func _on_player_attack(slash: Rect2) -> void:
         return
     var high_enough := _pose == Pose.SPOTLIGHT or _room_player().y + _player.body_half_height() < _floor - 4.0
     if _core_open() and high_enough and slash.grow(12.0).has_point(_figure.core_point()):
-        _core_damage = mini(_core_damage + _player.attack_damage(),
-            INTRO_CORE if phase == Phase.INTRO else VARIATION_CORE)
-        if phase == Phase.VARIATION and _core_damage == VARIATION_CORE:
-            _yield_stage()
-        else:
-            _play_voice(_sounds[ANSWER_NOTES[_core_damage - 1]], -15.0)
-        _core_flash_at = to_local(_figure.core_point())
-        _core_flash_left = CORE_FLASH_TIME
-        _play_voice(_feedback_tone, -16.0)
-        _feedback_left = CORE_FLASH_TIME
+        _damage_core(_player.attack_damage())
     elif phase == Phase.VARIATION:
         # Resolve one note at the visible sword contact. Mute the matching
         # hazard instead of charging the player for a successful interception.
@@ -1140,6 +1144,18 @@ func _on_player_attack(slash: Rect2) -> void:
     elif phase == Phase.INTRO and _figure.body_intersects(slash):
         _feedback_left = 0.2
         _play_voice(_feedback_tone, -22.0)
+
+
+func _damage_core(damage: int) -> void:
+    _core_damage = mini(_core_damage + damage, INTRO_CORE if phase == Phase.INTRO else VARIATION_CORE)
+    if phase == Phase.VARIATION and _core_damage == VARIATION_CORE:
+        _yield_stage()
+    else:
+        _play_voice(_sounds[ANSWER_NOTES[_core_damage - 1]], -15.0)
+    _core_flash_at = to_local(_figure.core_point())
+    _core_flash_left = CORE_FLASH_TIME
+    _play_voice(_feedback_tone, -16.0)
+    _feedback_left = CORE_FLASH_TIME
 
 
 func _strike_key(key: int) -> void:

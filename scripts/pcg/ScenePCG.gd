@@ -11,6 +11,9 @@ var defaults := {}
 var props := Props.new()
 var edits := {}
 var saved := {}
+var versions := {"initial":{}}
+var active_version := "initial"
+var batching := false
 var panel := Inspector.new()
 var warning := ""
 var capture: BackBufferCopy
@@ -26,6 +29,15 @@ static func install(level: Node, data: Dictionary, preview := false) -> void:
         pcg.defaults[room] = Recipe.defaults(room,pcg.regions[room],data.get("realm",""))
     pcg.props.scan(level)
     level.add_child(pcg)
+    # 地形修改与现有美术面板各自保存，实验区使用独立物理世界。
+    if not preview:
+        var workshop = load("res://scripts/pcg/floor/map_workshop.gd").new()
+        var overlay := CanvasLayer.new()
+        overlay.name = "TerrainWorkshop"
+        overlay.layer = 110
+        pcg.add_child(overlay)
+        overlay.add_child(workshop)
+        workshop.setup(level, data, id)
 
 func _ready() -> void:
     z_index = 20
@@ -51,11 +63,24 @@ func _read() -> void:
     if not FileAccess.file_exists(path): return
     var file := FileAccess.open(path,FileAccess.READ)
     var raw: Variant = JSON.parse_string(file.get_as_text()) if file else null
-    if not raw is Dictionary or raw.get("version") != 1 or not raw.get("edits") is Dictionary:
-        warning = "配置无效，已使用默认值"
+    if raw is Dictionary and raw.get("version") == 1 and raw.get("edits") is Dictionary:
+        versions = {"initial":_clean(raw.edits)}
+        active_version = "initial"
+    elif raw is Dictionary and raw.get("version") == 2 and raw.get("initial") is Dictionary \
+            and raw.get("revision") is Dictionary and raw.get("active") in ["initial","revision"]:
+        versions = {"initial":_clean(raw.initial),"revision":_clean(raw.revision)}
+        active_version = raw.active
+    else:
+        warning = "配置损坏，已保护原文件"
         return
-    for key: String in raw.edits:
-        var values: Variant = raw.edits[key]
+    warning = ""
+    edits = versions[active_version].duplicate(true)
+    saved = edits.duplicate(true)
+
+func _clean(source: Dictionary) -> Dictionary:
+    var result := {}
+    for key: String in source:
+        var values: Variant = source[key]
         if not values is Dictionary: continue
         var fields := Recipe.fields(key,regions.has(key))
         var clean := Recipe.sanitize(values,fields)
@@ -67,22 +92,65 @@ func _read() -> void:
             if point.size()==2 and point.all(func(n): return (n is int or n is float) and is_finite(n) and absf(n)<100000):
                 clean.anchor = [roundi(point[0]),roundi(point[1])]
         if key.begins_with("@avatar/") and not clean.has("percent"): continue
-        edits[key] = clean
-    saved = edits.duplicate(true)
+        if key.begins_with("@tween/") and clean.get("enabled") != 1: continue
+        result[key] = clean
+    return result
 
-func save_edits() -> Error:
-    var error := DirAccess.make_dir_recursive_absolute(DIRECTORY)
+func version_label() -> String:
+    return "初版" if active_version == "initial" else "改版"
+
+func save_edits(slot := "revision") -> Error:
+    if slot not in ["initial","revision"]: return ERR_INVALID_PARAMETER
+    var next := versions.duplicate()
+    if not next.has("revision"): next.revision = next.initial
+    next[slot] = edits.duplicate(true)
+    return _commit(next,slot)
+
+func switch_version(slot: String, discard := false) -> Error:
+    if not versions.has(slot): return ERR_DOES_NOT_EXIST
+    if not discard and edits != saved: return ERR_BUSY
+    if slot == active_version and edits == saved: return OK
+    if slot != active_version:
+        var error := _commit(versions,slot)
+        if error != OK: return error
+    # Remove old cutouts first. Two versions can use the same ID for different outlines.
+    var rooms := {}
+    batching = true
+    for key in edits.keys():
+        if edits[key] != saved.get(key):
+            if regions.has(key): rooms[key] = true
+            if key.begins_with("#"): rooms[key.substr(1).get_slice("/",0)] = true
+            set_edit(key,{})
+    for key in saved:
+        if edits.get(key) != saved[key]:
+            if regions.has(key): rooms[key] = true
+            if key.begins_with("#"): rooms[key.substr(1).get_slice("/",0)] = true
+            set_edit(key,saved[key])
+    batching = false
+    for room in rooms:
+        if regions.has(room): rebuild(room)
+    panel.undo_stack.clear()
+    panel.redo_stack.clear()
+    panel.selected = panel.room
+    return OK
+
+func _commit(next: Dictionary, slot: String) -> Error:
+    if warning != "": return ERR_FILE_CORRUPT
+    var error := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
     if error != OK: return error
     var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
     if not file: return FileAccess.get_open_error()
-    file.store_string(JSON.stringify({"version":1,"edits":edits},"  "))
+    file.store_string(JSON.stringify({"version":2,"active":slot,
+        "initial":next.initial,"revision":next.revision},"  "))
     file.flush()
     error = file.get_error()
     file.close()
     if error != OK: return error
     error = DirAccess.rename_absolute(path+".tmp",path)
     if error == OK:
-        saved = edits.duplicate(true)
+        versions = next
+        active_version = slot
+        saved = versions[slot].duplicate(true)
         warning = ""
     return error
 
@@ -114,7 +182,9 @@ func set_edit(key: String, change: Dictionary) -> void:
         edits.erase(key)
     else:
         edits[key] = change.duplicate(true)
-    if key.begins_with("@avatar/"):
+    if key.begins_with("@tween/"):
+        _apply_avatar("@avatar/" + key.trim_prefix("@tween/"))
+    elif key.begins_with("@avatar/"):
         _apply_avatar(key)
     elif key.begins_with("cut:"):
         if change.is_empty():
@@ -124,12 +194,12 @@ func set_edit(key: String, change: Dictionary) -> void:
         else:
             edits.erase(key)
     elif regions.has(key):
-        rebuild(key)
+        if not batching: rebuild(key)
     elif key.begins_with("~"):
         _patch(key,change)
     elif key.begins_with("#"):
         var room := key.substr(1).get_slice("/",0)
-        if regions.has(room): rebuild(room)
+        if not batching and regions.has(room): rebuild(room)
     elif props.entries.has(key):
         props.apply(key,change)
 

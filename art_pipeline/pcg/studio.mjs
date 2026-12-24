@@ -94,6 +94,42 @@ $('apply').onclick=()=>{setPlay(false);$('confirm').showModal();};
 $('cancel').onclick=()=>$('confirm').close();
 $('publish').onclick=()=>{$('confirm').close();save(true);};
 
+const versions=$('snapshots');
+$('versions').onclick=()=>{setPlay(false);versions.showModal();};
+versions.onclick=async e=>{
+    const {load,save}=e.target.dataset, slot=load||save;
+    if(!slot || versions.inert) return;
+    const title=slot==='initial'?'初版':'改版';
+    const info=$('versionStatus');
+    versions.inert=true;
+    versions.oncancel=event=>event.preventDefault();
+    try {
+        if(save) {
+            const headers={'Content-Type':'application/json','If-None-Match':'*'};
+            const options={method:'POST',headers,body:JSON.stringify(project)};
+            let res=await fetch('/'+slot,options);
+            if(res.status===409) {
+                if(!window.confirm('确认用当前角色工程覆盖'+title+'？')) return;
+                delete headers['If-None-Match'];
+                res=await fetch('/'+slot,options);
+            }
+            if(!res.ok) throw Error((await res.json()).error);
+            info.textContent=title+'已保存。草稿保持原样。';
+        } else {
+            const data=await (await fetch('/'+slot)).json();
+            if(!data.project) throw Error(data.error);
+            begin();
+            project=data.project;
+            selected=-1;
+            layers();changed();
+            $('status').textContent=title+' · 尚未写入草稿';
+            info.textContent='已载入'+title+'，可撤销切换。';
+            versions.close();
+        }
+    } catch(error) {info.textContent=error.message;}
+    finally {versions.inert=false;versions.oncancel=null;}
+};
+
 function cell(id,i,p) {
     const data=render(id,i,p);
     const canvas=make('canvas','');
@@ -499,7 +535,7 @@ view.onpointermove=e=>{
 };
 view.onlostpointercapture=()=>{const moved=drag?.moved;drag=null;if(moved){timeline();sync();}};
 document.onkeydown=e=>{
-    if($('confirm').open) return;
+    if($('confirm').open || versions.open) return;
     const k=e.key.toLowerCase();
     if(e.ctrlKey&&k==='s') {e.preventDefault();if(!$('save').disabled) save();return;}
     if(['INPUT','SELECT'].includes(e.target.tagName)&&e.target.type!=='range') return;

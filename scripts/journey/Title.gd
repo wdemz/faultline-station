@@ -78,6 +78,9 @@ func _choose(i: int) -> void:
         warning = ""
 
 func _input(event: InputEvent) -> void:
+    var workshop := get_tree().get_first_node_in_group("terrain_workshop")
+    if workshop and workshop.visible:
+        return
     var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
     var key: Key = event.physical_keycode if event is InputEventKey and event.pressed and not event.echo else KEY_NONE
     var ok := key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_E]
@@ -95,10 +98,15 @@ func _input(event: InputEvent) -> void:
         if key == KEY_ESCAPE or ok:
             confirm = false
             if ok and accept: _begin()
-    elif key == KEY_F7 or (click and Rect2(461,316,93,22).has_point(p)):
+    elif key == KEY_F2 or (click and Rect2(309,316,105,24).has_point(p)):
+        if workshop:
+            workshop.open_lab()
+        else:
+            warning = "地图实验暂不可用"
+    elif key == KEY_F7 or (click and Rect2(502,316,98,24).has_point(p)):
         add_child(preload("res://scripts/journey/SceneSelect.gd").new())
         Soundscape.cue("accept")
-    elif key == KEY_F6 or (click and Rect2(366,316,95,22).has_point(p)):
+    elif key == KEY_F6 or (click and Rect2(414,316,88,24).has_point(p)):
         get_viewport().set_input_as_handled()
         var tree := get_tree()
         if tree.change_scene_to_file("res://scenes/levels/WardenPractice.tscn") == OK:
@@ -184,7 +192,9 @@ func _front() -> void:
         var tint := Color("#6b7382") if i == 0 and not has_save else (Style.GOLD if active else Style.STEEL)
         Style.caption(overlay,OPTIONS[i],457,_box(i).position.y+20,15 if active else 14,tint)
     Style.caption(overlay,warning if warning else "W / S  选择      Enter  确认",457,308,12,Style.SEA if warning else Style.STEEL)
-    Style.caption(overlay,"F6  斗兽场练习    F7  场景试玩    游戏内 F3  开发者",457,331,11,Style.SEA)
+    Style.caption(overlay,"F2  新地图实验",365,331,11,Style.GOLD)
+    Style.caption(overlay,"F6  斗兽场练习",458,331,11,Style.SEA)
+    Style.caption(overlay,"F7  场景试玩",550,331,11,Style.SEA)
     if not guide and not confirm: return
     overlay.draw_rect(Rect2(0,0,640,360),Color("#060914ce"))
     if confirm:

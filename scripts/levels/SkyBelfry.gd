@@ -70,6 +70,7 @@ func _ready() -> void:
     player.cloud_step.connect(tide.step)
     player.attack_started.connect(_face_bell)
     player.attack_hit_frame.connect(_ring_bell.unbind(1))
+    player.shot_released.connect(_ring_bell.unbind(1))
     get_viewport().size_changed.connect(_fit_backdrop)
     if get_tree().current_scene == self and progress.is_empty():
         var cover := CanvasLayer.new()

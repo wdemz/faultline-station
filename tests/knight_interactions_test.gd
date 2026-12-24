@@ -47,7 +47,8 @@ func _bind() -> void:
 
 func _enter(section: String) -> void:
     var manager := root.get_node("LevelManager")
-    _check(manager.load_progress({"level": Layout.ID, "section": section}) == OK, "load " + section)
+    _check(manager.load_progress({"level": Layout.ID, "section": section,
+        "journey":{"weapon_seed":"45"}}) == OK, "load " + section)
     await scene_changed
     _bind()
     await _frames(4)

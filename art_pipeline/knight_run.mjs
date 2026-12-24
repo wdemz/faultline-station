@@ -16,6 +16,10 @@ const swing = [
 ];
 
 function foot(f, side, steps) {
+    if (!Number.isInteger(f)) {
+        const i=Math.floor(f);
+        return blend(foot(i,side,steps),foot((i+1)%24,side,steps),f-i);
+    }
     let x, lift, pitch;
     if (f<10) {
         x=5+(2-f)*RUN/24;

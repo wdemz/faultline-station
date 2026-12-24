@@ -47,10 +47,10 @@ vec3 fit_masonry(vec2 p, vec3 stone) {
             return bay(vec2(0.0), uv) * vec3(0.72, 0.88, 0.97);
         }
     } else if (recess == 2) {
-        // Blue glass between the original lead jambs of the cloister.
+        // The stained glass is fixed to the cloister wall, including the leadwork.
         a = p - vec2(302.0, 122.0);
         if (abs(a.x) < 16.0 && a.y > -12.0 && p.y < 209.0) {
-            return bay(vec2(1, 0), vec2(0.5 + (a.x - skyline_scroll) / 218.0, 0.26 + a.y / 144.0));
+            return bay(vec2(1, 0), vec2(0.5 + a.x / 218.0, 0.26 + a.y / 144.0));
         }
     } else if (recess == 4) {
         a = p - vec2(272.0, 145.0);

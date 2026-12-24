@@ -181,6 +181,8 @@ func canon_playing() -> bool:
 func canon_hint() -> String:
     if _canon.visible:
         if _canon.phase == Canon.Phase.INACTIVE:
+            if not AbilityManager.has_ability("double_jump"):
+                return "←  跳上左侧蓝台取得二段跳     ·     E  与舞者起舞" if _near_dancer() else "跳上蓝台取得二段跳    ·    医室在右侧"
             return "E  与卡农舞者起舞    ·    向右可直接前往医室" if _near_dancer() else "靠近舞者按 E 起舞    ·    可自由通行"
         if _canon.has_choices() and not _at_canon_choices():
             return "靠近皇冠台座"

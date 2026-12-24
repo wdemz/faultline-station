@@ -2,6 +2,8 @@ extends RefCounted
 ## Persistent, single-player adaptation of the original class and inventory economy.
 const Config = preload("res://scripts/utils/ConfigLoader.gd")
 const Pool = preload("res://scripts/journey/Resources.gd")
+const Weapons = preload("res://scripts/weapon/WeaponGenerator.gd")
+const WeaponInventory = preload("res://scripts/weapon/WeaponInventory.gd")
 const CRAFT_PATH := "res://config/craft_bench.json"
 const TONIC := 2
 var recipes: Array[Dictionary] = []
@@ -45,6 +47,31 @@ var pool := Pool.new()
 var cooldown := [0.0, 0.0, 0.0, 0.0, 0.0]
 var guard := 0.0
 var haste := 0.0
+var weapon_seed: int
+var armory := WeaponInventory.new()
+var run_weapon: Weapons.Weapon:
+    get:
+        var index := armory.sources.find(WeaponInventory.START)
+        return armory.weapons[index] if index >= 0 else null
+# 战斗和生成各自使用独立的随机流，换房和读档都接着上次的暴击序列。
+var combat_rng := RandomNumberGenerator.new()
+
+# 快照优先。新局可用 -- --weapon-seed=123456 固定调试，0 也是有效种子。
+func _resolve_weapon_seed(saved: Variant) -> int:
+    if saved is String and saved.is_valid_int():
+        return saved.to_int()
+    if saved is int:
+        return saved
+    for argument: String in OS.get_cmdline_user_args():
+        if argument.begins_with("--weapon-seed="):
+            var value := argument.trim_prefix("--weapon-seed=")
+            if value.is_valid_int():
+                return value.to_int()
+    # 只在新局或首次迁移旧档时取系统分配的初始种子，生成过程不使用全局随机流。
+    return RandomNumberGenerator.new().seed
+
+func weapon_for_chest(chest_id: String) -> Weapons.Weapon:
+    return Weapons.generate_for_chest(weapon_seed, chest_id)
 
 func gallery_open() -> bool:
     return 0 in leaves
@@ -95,6 +122,12 @@ func _number(raw: Variant, fallback: float, cap: float) -> float:
 
 func restore(raw: Variant, section: String) -> void:
     var s: Dictionary = raw if raw is Dictionary else {}
+    weapon_seed = _resolve_weapon_seed(s.get("weapon_seed"))
+    armory.restore(s.get("armory"), Weapons.generate(weapon_seed), weapon_seed)
+    combat_rng.seed = weapon_seed ^ 0x41B723F5
+    var saved_rng: Variant = s.get("combat_rng")
+    if saved_rng is String and saved_rng.is_valid_int():
+        combat_rng.state = saved_rng.to_int()
     for key in items:
         var count: Variant = s.bag.get(key) if s.get("bag") is Dictionary else null
         bag[key] = int(_number(count, 1 if key == "tonic" else 0, 99))
@@ -107,8 +140,8 @@ func restore(raw: Variant, section: String) -> void:
             if s.leaves.has(i) or s.leaves.has(float(i)): leaves.append(i)
     concord = leaves.size()==6 and s.get("concord")==true
     prayer_wait = _number(s.get("prayer_wait"),0,30)
-    var legacy_route := ["sky_belfry","S3","01","heaven","rose_gallery","S1","S4","mortal","06_07",
-        "workshop","clinic","S2","abyss","return","bridge_gate","B2","E1","E2","E3"]
+    var legacy_route := ["sky_belfry","S3","01","heaven","church_attic","ward_loft","rose_gallery","S1","S4","mortal","06_07",
+        "organ_vault","workshop","fly_loft","clinic","S2","abyss","bed_shaft","sunken_hold","return","bridge_gate","B2","E1","E2","E3"]
     for key in WAYPOINTS:
         var old_stop := not s.has("visited") and legacy_route.find(key) <= legacy_route.find(section)
         if old_stop or key == section or key == "sky_belfry" or (s.get("visited") is Array and key in s.visited):
@@ -134,7 +167,10 @@ func restore(raw: Variant, section: String) -> void:
     haste = _number(s.get("haste"), 0, 3)
 
 func snapshot() -> Dictionary:
-    return {"bag":bag, "records":records, "visited":visited, "roles":roles, "role":role,
+    # JSON 数字会转为浮点数，用十进制字符串保留完整的 64 位种子。
+    return {"weapon_seed":str(weapon_seed), "combat_rng":str(combat_rng.state),
+        "armory":armory.snapshot(),
+        "bag":bag, "records":records, "visited":visited, "roles":roles, "role":role,
         "leaves":leaves, "concord":concord, "prayer_wait":prayer_wait,
         "divine":divine, "unbound":unbound, "period":period, "coins":coins, "stamina":pool.stamina, "mana":pool.mana,
         "cooldown":cooldown, "guard":guard, "haste":haste}.duplicate(true)

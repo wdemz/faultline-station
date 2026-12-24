@@ -1,6 +1,16 @@
 extends "res://scripts/levels/Level.gd"
 ## Keep locomotion, combat and checkpoints from the existing platformer.
 const Layout = preload("res://scripts/descent/DescentLayout.gd")
+const ShortcutArt = preload("res://scripts/descent/ShortcutArt.gd")
+const UpperRooms = preload("res://scripts/descent/UpperRooms.gd")
+const SecretRooms = preload("res://scripts/descent/SecretRooms.gd")
+const WaterCourt = preload("res://scripts/descent/WaterCourt.gd")
+const West = preload("res://scripts/descent/StarTide.gd")
+var _west: West
+var _court: WaterCourt
+var _secret: SecretRooms
+var atlas = preload("res://scripts/descent/AtlasDiscovery.gd").new()
+var _upper: UpperRooms
 const HUD = preload("res://scripts/ui/HUD.gd")
 const MapOverlay = preload("res://scripts/descent/DescentMap.gd")
 const Journey = preload("res://scripts/journey/Journey.gd")
@@ -59,6 +69,8 @@ var _profession_recipes: Dictionary = {}
 var _base_player_tuning: Dictionary
 var _passage_barriers: Array[int] = []
 var _scenery: Node2D
+var _shortcut_art: ShortcutArt
+var _cage_landing := Vector2.ZERO
 var _workshop: WorkshopPuzzle
 var _infirmary: Infirmary
 var _anatomy_floor: AnatomyFloor
@@ -99,7 +111,7 @@ func _level_data() -> Dictionary:
     var saved_profession: Variant = progress.get("profession_id")
     if saved_profession is String:
         set_profession(saved_profession)
-    var layout := Layout.build(section, entry, profession_id)
+    var layout := Layout.build(section, entry, profession_id, progress)
     if start_at_piano and progress.is_empty():
         layout["spawn"] = [Layout.TREASURY_START_X + TreasuryPuzzle.CROWN_PEDESTAL.x,
             Layout.FLOOR - Layout.CHECKPOINT_HEIGHT]
@@ -215,13 +227,19 @@ func _ready() -> void:
         add_child(_hall_lift)
         _hall_lift.build(sprite, water_curtain)
         player.attack_hit_frame.connect(_try_heaven_hall_lift)
+        player.shot_released.connect(_try_heaven_hall_lift)
     player.slash.color = Color("#f8ddad99")
     _style_interface()
     journey = Journey.new()
     add_child(journey)
     journey.setup(self)
+    atlas.attach(progress,journey.book)
+    atlas.visit(current_room())
     Soundscape.enter(self)
     if section == "heaven":
+        EventBus.item_collected.connect(func(id: String) -> void:
+            if id == "double_jump_unlock" and save_progress()!=OK:
+                journey.tell("二段跳已学会，保存失败，请按 F5 重试。"))
         _infirmary = Infirmary.new()
         _infirmary.position.x = Layout.INFIRMARY_START
         add_child(_infirmary)
@@ -247,6 +265,16 @@ func _ready() -> void:
         player.camera.reset_smoothing()
         player.camera.force_update_scroll()
     var room_arrival := progress.erase("room_arrival")
+    if room_arrival and progress.erase("rose_arrival"):
+        hud.show_notice("吊篮已落下","赐器室与玫瑰高廊可以双向往返。")
+    if room_arrival and progress.erase("west_arrival"):
+        hud.show_notice("回环贯通  ·  "+Layout.NAMES[entry],"两端可往返，室内捷径已开启。")
+    if room_arrival and section==Layout.COURT and progress.erase("court_arrival"):
+        var count := _court.lit.size()
+        hud.show_notice("水灯  %d / 4  ·  "%count+Layout.PORT_NAMES[entry],
+            "中央石台已升起，向上二段跳。" if count==4 else "水门已连通。靠近暗门可查看另一端的线索。")
+    if room_arrival and progress.erase("new_secret_passage"):
+        hud.show_notice("密道贯通  ·  "+Layout.NAMES[entry],"两端已连通，回访时可用检修道。")
     var room_wipe := Vector2(float(progress.get("room_wipe_x", 0)), float(progress.get("room_wipe_y", 0)))
     progress.erase("room_wipe_x")
     progress.erase("room_wipe_y")
@@ -316,7 +344,7 @@ func _ready() -> void:
         var cover := _room_cover(1.0, section, player.global_position, -room_wipe)
         if room_wipe.y>0. and section in ["mortal","abyss"]:
             $EchoLight.vista.passage()
-        if section == Layout.CLINIC and sprite is Knight:
+        if section == Layout.CLINIC and entry not in ["shaft",Layout.COURT] and sprite is Knight:
             sprite.finish_vault()
             _reveal_room(cover, 0.10)
         else:
@@ -324,6 +352,33 @@ func _ready() -> void:
 
 
 func _build_scenery() -> void:
+    if section in Layout.WEST or section in Layout.WEST_MOUTHS:
+        _west = West.new()
+        _west.setup(self)
+        add_child(_west)
+        if section in Layout.WEST: return
+    if section == Layout.COURT or section in Layout.PORTS or (section in Layout.HAUL and Layout.haul_open(progress)):
+        _court = WaterCourt.new()
+        _court.setup(self)
+        add_child(_court)
+        if section == Layout.COURT: return
+    if section in Layout.SECRET_ROOMS or section in [Layout.THEATRE_BACKSTAGE,"abyss",Layout.ATTIC,"mortal"]:
+        _secret = SecretRooms.new()
+        _secret.setup(self)
+        add_child(_secret)
+        if section in Layout.SECRET_ROOMS: return
+    if section in ["heaven","S4",Layout.ATTIC,Layout.WARD_LOFT]:
+        _upper = UpperRooms.new()
+        _upper.setup(self)
+        add_child(_upper)
+        if section in [Layout.ATTIC,Layout.WARD_LOFT]:
+            return
+    if section in ["mortal", Layout.WORKSHOP, Layout.CLINIC, "abyss", Layout.FLY_LOFT, Layout.BED_SHAFT]:
+        _shortcut_art = ShortcutArt.new()
+        _shortcut_art.setup(self)
+        add_child(_shortcut_art)
+        if section in [Layout.FLY_LOFT, Layout.BED_SHAFT]:
+            return
     if section == Layout.GALLERY:
         var gallery := preload("res://scripts/descent/RoseGallery.gd").new()
         gallery.name = "RoseGallery"
@@ -389,6 +444,15 @@ func _process(delta: float) -> void:
             break
         if route["hint"].is_empty():
             continue
+        if (route.target==Layout.GALLERY or section==Layout.GALLERY or route.get("cache_id")==Layout.ROSE_WINDOW) \
+                and not _standing_on_floor(route.floor):
+            continue
+        if section in Layout.WEST or route.target in Layout.WEST:
+            if not _standing_on_floor(route.floor): continue
+        if (route.target==Layout.COURT or section==Layout.COURT) and not _standing_on_floor(route.floor):
+            continue
+        if route.has("seal") and not _secret.show_seal_hint():
+            continue
         if route.get("theatre_curtain", false) and not _standing_on_floor(Layout.FLOOR):
             continue
         if route.has("arrival") and _passage_segment(route["x"]) != player_segment:
@@ -398,7 +462,12 @@ func _process(delta: float) -> void:
         if to_gate < minf(distance_squared, route_reach * route_reach):
             distance_squared = to_gate
             closest = route
-    if closest != nearby_route:
+    atlas.observe(self,room,closest)
+    if section=="heaven" and closest.get("entry")==Layout.GALLERY_WARD and closest.floor==Layout.FLOOR:
+        closest.locked_hint = "二段跳登上窗台  ·  在高处按 W" if AbilityManager.has_ability("double_jump") else "窗台太高  ·  回赐器室左侧找二段跳"
+    if closest != nearby_route or (closest.has("lock") and not closest.lock.is_empty()
+            and not (section=="bridge_gate" and closest.target==Layout.PORT and progress.get("tide_reveal")!=true)
+            and route_label.text != (closest.hint if _route_unlocked(closest) else closest.locked_hint)):
         nearby_route = closest
         _update_route_prompt()
     if route_label.visible:
@@ -669,8 +738,12 @@ func _update_anatomy_camera() -> void:
 
 func _update_route_prompt() -> void:
     route_label.text = nearby_route.get("hint", "")
-    if nearby_route.get("rose_latch",false) and not _route_unlocked(nearby_route):
-        route_label.text = "门闩在高廊内  ·  从医室绕行" if section == "heaven" else "登上中央石台，按 N 祭拜开门"
+    if section=="bridge_gate" and nearby_route.get("target")==Layout.PORT and progress.get("tide_reveal")!=true:
+        route_label.text = "潮纹遇风而动  ·  按 K 冲过水雾" if AbilityManager.has_ability("dash") else "潮纹遇风而动  ·  需要冲刺"
+    elif nearby_route.has("seal"):
+        route_label.text = _secret.prompt(nearby_route)
+    elif nearby_route.has("locked_hint") and not _route_unlocked(nearby_route):
+        route_label.text = nearby_route.locked_hint
     elif not _route_unlocked(nearby_route):
         route_label.text = "面向蓝窗，按 J 敲碎玻璃" if _workshop.has_hammer else "回钟表台旁拾取修理锤"
     if nearby_route.get("theatre_curtain", false) and progress.get("theatre_curtain_open") == true:
@@ -680,8 +753,21 @@ func _update_route_prompt() -> void:
 
 
 func _route_unlocked(route: Dictionary) -> bool:
-    if route.get("rose_latch",false):
-        return journey.book.gallery_open()
+    if route.get("target")==Layout.WELL and section!=Layout.WELL:
+        return Layout.well_open(progress)
+    if route.get("target")==Layout.PORT and section=="bridge_gate" and progress.get("tide_reveal")!=true:
+        return false
+    if section==Layout.COURT and route.get("target","") in Layout.PORTS:
+        return route.target in _court.lit
+    if route.has("seal"):
+        return _secret.can_enter()
+    match route.get("lock",""):
+        "rose_latch":
+            return journey.book.gallery_open()
+        Layout.CAGE_OPEN, Layout.LADDER_OPEN, Layout.HOIST_OPEN:
+            return progress.get(route.lock) == true
+        "dash", "wall_climb", "double_jump":
+            return AbilityManager.has_ability(route.lock)
     return not route.get("requires_glass_broken", false) or progress.get("workshop_glass_broken") == true
 
 
@@ -898,6 +984,25 @@ func _unhandled_input(event: InputEvent) -> void:
         _travel(nearby_route)
 
 
+func _ride_cage(up: bool) -> void:
+    var start := Layout.CELLAR_FLOOR if up else Layout.CAGE_TOP
+    var end := Layout.CAGE_TOP if up else Layout.CELLAR_FLOOR
+    var feet: float = player.body_half_height()
+    _cage_landing = Vector2(450 if up else Layout.CAGE_X, end - feet)
+    _begin_transfer(&"interact", 0.3)
+    var ride := create_tween().set_trans(Tween.TRANS_SINE)
+    if _shortcut_art.cage_y != start:
+        ride.tween_property(_shortcut_art, "cage_y", float(start), 0.65)
+    ride.tween_property(player, "position", Vector2(Layout.CAGE_X, start-feet), 0.26)
+    ride.tween_property(_shortcut_art, "cage_y", float(end), 1.55)
+    ride.parallel().tween_property(player, "position:y", end-feet, 1.55)
+    ride.tween_property(player, "position", _cage_landing, 0.18)
+    await ride.finished
+    _cage_landing = Vector2.ZERO
+    player.set_physics_process(true)
+    transferring = false
+
+
 func _travel(route: Dictionary) -> void:
     if finished or transferring or player.health <= 0 or not _route_unlocked(route):
         return
@@ -905,8 +1010,28 @@ func _travel(route: Dictionary) -> void:
         return
     if _church_puzzle and _church_puzzle.active:
         return
-    if route.target == Layout.GALLERY and (journey.foe or journey.rite >= 0 or not _standing_on_floor(Layout.FLOOR)):
-        return
+    if route.get("shortcut",false):
+        if journey.foe or journey.rite >= 0 or not _standing_on_floor(route.floor):
+            return
+        if route.has("cache_id"):
+            _upper.read_inscription(route)
+            _update_route_prompt()
+            return
+        if route.has("lens"):
+            _court.take_lens(route)
+            return
+        if route.has("west_action"):
+            _west.activate(route)
+            return
+        if route.has("ride"):
+            _ride_cage(route.floor == Layout.CELLAR_FLOOR)
+            return
+        if route.has("release"):
+            progress[route.release] = true
+            if save_progress() != OK:
+                progress.erase(route.release)
+                hud.show_notice("捷径未保存", "请确认存档目录可写，再按 W 重试。")
+                return
     if section == "B2" and journey.foe:
         journey.tell("离开桥心可中止挑战，再选择去路。")
         return
@@ -944,6 +1069,14 @@ func _travel(route: Dictionary) -> void:
         state.erase("position")
         state.erase("checkpoint")
         state["room_arrival"] = true
+        if route.has("release") and route.target==Layout.COURT:
+            state.court_arrival = true
+        if route.get("release")==Layout.HOIST_OPEN:
+            state.rose_arrival = true
+        if route.has("release") and section in Layout.SECRET_ROOMS:
+            state["new_secret_passage"] = true
+        if route.has("release") and section in Layout.WEST:
+            state.west_arrival = true
     var threshold := Vector2(route["x"], route["floor"] - minf(34.0, route["prompt_height"] * 0.5))
     var through_window: bool = route.get("requires_glass_broken", false)
     if through_window:
@@ -981,8 +1114,8 @@ func _travel(route: Dictionary) -> void:
         player.facing = signf(arrival.x - route["x"])
         player.visual.scale.x = player.facing
         player.reset_physics_interpolation()
-        if _anatomy_floor:
-            _update_anatomy_camera()
+        if _anatomy_floor or section in Layout.SECRET_ROOMS or section in Layout.WEST:
+            if _anatomy_floor: _update_anatomy_camera()
             player.camera.reset_smoothing()
             player.camera.force_update_scroll()
         else:
@@ -1020,11 +1153,11 @@ func _room_cover(progress_amount: float, destination: String, threshold: Vector2
     var viewport_size := get_viewport_rect().size
     var shade := Color("#121824")
     match destination:
-        "S1", "S4", "mortal", Layout.THEATRE_BACKSTAGE, Layout.WORKSHOP, Layout.CLINIC:
+        "S1", "S4", "mortal", Layout.THEATRE_BACKSTAGE, Layout.WORKSHOP, Layout.CLINIC, Layout.FLY_LOFT, Layout.STARS, Layout.WELL:
             shade = Color("#142023")
         "S2":
             shade = Color("#111d23")
-        "abyss", "return":
+        "abyss", "return", Layout.BED_SHAFT, Layout.PORT:
             shade = Color("#21131f")
     var material := ShaderMaterial.new()
     material.shader = DOOR_FADE
@@ -1057,7 +1190,11 @@ func _reveal_room(cover: ColorRect, duration := 0.38) -> Tween:
 
 
 func _snapshot() -> Dictionary:
+    if journey:
+        atlas.visit(current_room())
     var state := super._snapshot()
+    state.atlas_rooms = atlas.rooms.duplicate()
+    state.atlas_marks = atlas.marks.duplicate()
     state["section"] = section
     state["entry"] = entry
     state["chapter_layout"] = Layout.CHAPTER_LAYOUT_VERSION
@@ -1068,7 +1205,9 @@ func _snapshot() -> Dictionary:
         state["heaven_hall_tier"] = _hall_stairs.tier
     else:
         state.erase("heaven_hall_tier")
-    if _workshop and (_workshop.is_striking or transferring):
+    if _cage_landing != Vector2.ZERO:
+        state.position = [_cage_landing.x, _cage_landing.y]
+    elif _workshop and (_workshop.is_striking or transferring):
         state["position"][1] = Layout.FLOOR - player.body_half_height()
     elif _hall_lift and _hall_lift.riding:
         state["position"] = [player.position.x, HeavenHallLift.FLOOR_HOME.y - player.body_half_height()]
@@ -1144,10 +1283,15 @@ func _set_room_scale(room: String) -> void:
     var pcg := get_node_or_null("ScenePCG") as ScenePCG
     if pcg and pcg.edits.has("@avatar/" + key):
         entry_scale = float(pcg.edits["@avatar/" + key].get("percent", 100)) / 100.0
+    if _avatar is Knight:
+        _avatar.inbetweens = pcg != null and pcg.edits.has("@tween/" + key)
     _avatar.room_scale = clampf(float(entry_scale), 0.5, 2.0) if entry_scale is float or entry_scale is int else 1.0
 
 
 func current_room() -> String:
+    if section == "S4" and absf(player.position.y + player.body_half_height() - Layout.SHAFT_CACHE.position.y) < 2.0 \
+            and player.position.x >= Layout.SHAFT_CACHE.position.x-8 and player.position.x <= Layout.SHAFT_CACHE.end.x+8:
+        return Layout.HIDDEN_LEDGE
     if section == "abyss":
         var x: float = player.position.x
         if x < 0.0 or x >= Layout.ABYSS_ROOM_END:

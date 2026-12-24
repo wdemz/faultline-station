@@ -50,6 +50,11 @@ func run() -> void:
     await enter("heaven",{"position":[L.GALLERY_EAST_X,270],"abilities":["double_jump"]})
     await frames(12)
     await shot("lands-ward")
+    await tap(KEY_SPACE)
+    await frames(16)
+    await tap(KEY_SPACE)
+    await frames(40)
+    check(current_scene._standing_on_floor(L.WARD_SILL.position.y),"first visit via upper sill")
     await cross(L.GALLERY_EAST_X,L.GALLERY)
     await shot("lands-east")
     j.actor.position.x=480

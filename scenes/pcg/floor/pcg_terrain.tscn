@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/pcg/floor/floor_pcg_manager.gd" id="1_manager"]
+[ext_resource type="Script" path="res://scripts/pcg/floor/module_data.gd" id="2_data"]
+[ext_resource type="Resource" path="res://scenes/pcg/floor/modules/plain.tres" id="3_plain"]
+[ext_resource type="Resource" path="res://scenes/pcg/floor/modules/single.tres" id="4_single"]
+[ext_resource type="Resource" path="res://scenes/pcg/floor/modules/corner.tres" id="5_corner"]
+[ext_resource type="Resource" path="res://scenes/pcg/floor/modules/turn.tres" id="6_turn"]
+
+[node name="Terrain" type="Node2D"]
+script = ExtResource("1_manager")
+module_library = Array[ExtResource("2_data")]([ExtResource("3_plain"), ExtResource("4_single"), ExtResource("5_corner"), ExtResource("6_turn")])
+seed = 6721
+target_count = 35
+
+[node name="Ground" type="TileMapLayer" parent="."]
+
+[node name="Walls" type="TileMapLayer" parent="."]
+
+[node name="Platforms" type="TileMapLayer" parent="."]

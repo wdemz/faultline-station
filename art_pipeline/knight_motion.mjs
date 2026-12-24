@@ -96,8 +96,8 @@ export function climbPose(wall,index) {
             [-3,-35,.09,-.19, -7,-8,.27, 5,-18,.18, x-4,-55,x,-61],
             [0,-38,.01,-.24, -5,-10,.18, 5,-20,.13, x-3,-55,x,-61],
             [-1,-37,.04,-.21, -5,-10,.18, 5,-20,.13, x-3,-55,x,-61]
-        ][index];
-        const p=fromKey(reach);
+        ];
+        const p=fromKey(Number.isInteger(index)?reach[index]:sample(reach,index));
         const settle=min(1,max(0,(index-2)/4));
         p.hip[0]-=side*12*settle;
         p.lean+=side*.22*settle;

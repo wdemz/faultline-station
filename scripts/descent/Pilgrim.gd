@@ -2,6 +2,8 @@ extends Sprite2D
 ## Animation follows the existing controller's motion states and collision body.
 const Player = preload("res://scripts/player/PlayerController.gd")
 const State = preload("res://scripts/player/PlayerState.gd").Value
+const HeldWeapon = preload("res://scripts/weapon/HeldWeapon.gd")
+var weapon_hand: HeldWeapon
 const SHADOW_REACH := 36.0
 
 var actor: Player
@@ -40,6 +42,25 @@ func _ready() -> void:
     actor.add_child(_shadow)
     _dust = _make_landing_dust()
     actor.add_child(_dust)
+    actor.weapon_changed.connect(_equip)
+    actor.shot_socket = _shot_origin
+    if actor.equipped_weapon:
+        _equip(actor.equipped_weapon)
+
+
+func _shot_origin(magic: bool) -> Vector2:
+    return to_global(Vector2(26 if magic else 13, 4))
+
+
+func _equip(weapon: Player.Weapon) -> void:
+    if weapon_hand:
+        weapon_hand.free()
+        weapon_hand = null
+    if weapon:
+        weapon_hand = HeldWeapon.new()
+        add_child(weapon_hand)
+        weapon_hand.bind(weapon)
+        _process(0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -142,3 +163,6 @@ func _process(delta: float) -> void:
             frame = 2
         _:
             frame = 0
+    if weapon_hand:
+        weapon_hand.follow_walker(frame, actor.attack_left > 0.0, actor.attack_progress(),
+            actor.state == State.DEATH or actor.motion_action in [&"swing", &"climb", &"wall"])

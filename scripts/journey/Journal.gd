@@ -7,9 +7,12 @@ const GOLD := Color("#f5cf8e")
 const WHITE := Color("#efe7d6")
 const MUTED := Color("#a4b2c3")
 const MINT := Color("#95ded3")
-const TABS := ["背包与合成", "职业与仪式", "圣器回响", "黎明罗盘", "六陆遗闻"]
+const TABS := ["背包与合成", "职业与仪式", "圣器回响", "黎明罗盘", "六陆遗闻", "武器背包"]
+const WEAPONS := 5
+const Work = preload("res://scripts/weapon/WeaponInventory.gd").Work
+var weapon_panel := preload("res://scripts/ui/WeaponPanel.gd").new()
 const Atlas = preload("res://scripts/journey/Continents.gd")
-const TAB_WIDTH := 113
+const TAB_WIDTH := 94
 var show_notes := false
 const GOODS := ["ore","wood","herb","tonic"]
 var journey
@@ -30,30 +33,43 @@ func _ready() -> void:
     grow_vertical = GROW_DIRECTION_BOTH
     font = get_theme_default_font()
     book = journey.book
+    weapon_panel.bag = book.armory
+    weapon_panel.actor = journey.actor
+    add_child(weapon_panel)
     hide()
 
-func open(index: int) -> void:
+func open(index: int, selection := -1, message := "") -> void:
     if get_tree().paused or journey.level.transferring or journey.level.finished or journey.actor.health <= 0:
         return
     get_tree().paused = true
     show()
-    _page(index)
+    _page(index, selection, message)
 
 func close() -> void:
     hide()
     get_tree().paused = false
 
-func _page(index: int) -> void:
+func _page(index: int, selection := -1, message := "") -> void:
     Soundscape.cue("accept",-18)
     page = posmod(index,TABS.size())
+    weapon_panel.work = Work.NONE
+    weapon_panel.slot = 0
     row = 0
+    if page == WEAPONS:
+        row = selection if selection >= 0 else book.armory.equipped
     show_notes = false
-    feedback = ""
+    feedback = message
     _rebuild()
 
 func _rebuild() -> void:
     lines.clear()
     boxes.clear()
+    weapon_panel.visible = page == WEAPONS
+    if page == WEAPONS:
+        lines.assign(book.armory.sources)
+        weapon_panel.refresh(row, feedback)
+        queue_redraw()
+        return
     match page:
         0:
             lines = ["饮用" + book.items.tonic.name]
@@ -90,10 +106,17 @@ func _input(event: InputEvent) -> void:
         return
     if visible and event is InputEventMouse and (event is InputEventMouseButton or event is InputEventMouseMotion):
         get_viewport().set_input_as_handled()
-        var at := get_local_mouse_position()
+        var at: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
         var click: bool = event is InputEventMouseButton and event.pressed
-        if click and at.y > 45 and at.y < 78 and at.x >= 36 and at.x < 36+TAB_WIDTH*TABS.size():
+        if click and event.button_index == MOUSE_BUTTON_LEFT and at.y > 45 and at.y < 78 and at.x >= 36 and at.x < 36+TAB_WIDTH*TABS.size():
             _page(int((at.x-36)/TAB_WIDTH))
+            return
+        if page == WEAPONS:
+            weapon_panel.pointer = at
+            weapon_panel.queue_redraw()
+            if click:
+                _weapon_click(at, event.button_index)
+            return
         if click and page==4 and Rect2(235,80,365,224).has_point(at):
             _act(false)
         for i in boxes.size():
@@ -107,14 +130,19 @@ func _input(event: InputEvent) -> void:
         return
     var key: Key = event.physical_keycode
     if not visible:
-        if get_tree().paused or key not in [KEY_TAB, KEY_B, KEY_Y]:
+        if get_tree().paused or key not in [KEY_TAB, KEY_B, KEY_Y, KEY_O]:
             return
         get_viewport().set_input_as_handled()
-        open(3 if key == KEY_Y else page)
+        open(WEAPONS if key == KEY_O else (3 if key == KEY_Y else page))
     else:
         get_viewport().set_input_as_handled()
+        if page == WEAPONS and _forge_key(key):
+            return
         match key:
             KEY_TAB, KEY_ESCAPE, KEY_B: close()
+            KEY_O:
+                if page == WEAPONS: close()
+                else: _page(WEAPONS)
             KEY_Y:
                 if page == 3: close()
                 else: _page(3)
@@ -125,18 +153,98 @@ func _input(event: InputEvent) -> void:
             KEY_ENTER, KEY_KP_ENTER, KEY_E: _act(false)
             KEY_X: _act(true)
 
+func _work(mode: Work) -> void:
+    weapon_panel.work = mode
+    weapon_panel.slot = 0
+    if mode == Work.REROLL and book.armory.weapons[row].affixes.is_empty():
+        weapon_panel.slot = weapon_panel.Inventory.ELEMENT_SLOT
+    feedback = ""
+    _rebuild()
+
+
+func _confirm_work() -> void:
+    var panel := weapon_panel
+    if not book.armory.blocked(row, panel.work, panel.slot).is_empty():
+        return
+    var size_before: int = book.armory.weapons.size()
+    feedback = journey.forge_weapon(row, panel.work, panel.slot)
+    if book.armory.weapons.size() < size_before:
+        row = book.armory.equipped
+    panel.work = Work.NONE
+    panel.slot = 0
+    _rebuild()
+
+
+func _forge_key(key: Key) -> bool:
+    match key:
+        KEY_U: _work(Work.UPGRADE)
+        KEY_R: _work(Work.REROLL)
+        KEY_X: _work(Work.SALVAGE)
+        _:
+            if weapon_panel.work == Work.NONE:
+                return false
+            match key:
+                KEY_ESCAPE: _work(Work.NONE)
+                KEY_ENTER, KEY_KP_ENTER, KEY_E: _confirm_work()
+                KEY_UP, KEY_W, KEY_DOWN, KEY_S:
+                    if weapon_panel.work != Work.REROLL:
+                        return false
+                    weapon_panel.change_slot(-1 if key in [KEY_UP, KEY_W] else 1)
+                _: return false
+    return true
+
+
+func _weapon_click(at: Vector2, button: MouseButton) -> void:
+    var panel := weapon_panel
+    if button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+        var direction := -1 if button == MOUSE_BUTTON_WHEEL_UP else 1
+        if panel.work == Work.REROLL and at.x > 200:
+            panel.change_slot(direction)
+        else:
+            _select(clampi(row + direction, 0, lines.size()-1))
+        return
+    if button != MOUSE_BUTTON_LEFT:
+        return
+    for action in [Work.UPGRADE, Work.REROLL, Work.SALVAGE]:
+        if panel.tool_box(action).has_point(at):
+            _work(action)
+            return
+    if panel.BUTTON.has_point(at):
+        if panel.work == Work.NONE: _act(false)
+        else: _work(Work.NONE)
+    elif panel.work != Work.NONE and panel.CONFIRM.has_point(at):
+        _confirm_work()
+    elif panel.row_at(at) >= 0:
+        _select(panel.row_at(at))
+    elif panel.work == Work.REROLL:
+        for i in range(panel.Inventory.ELEMENT_SLOT, book.armory.weapons[row].affixes.size()):
+            if panel.affix_box(i).has_point(at):
+                panel.slot = i
+                panel.queue_redraw()
+                return
+
+
 func _select(i: int) -> void:
     if i != row:
         Soundscape.cue("tick",-21)
         row = i
         show_notes = false
-        feedback = ""
+        if page != WEAPONS or not feedback.contains("失败"):
+            feedback = ""
+        if page == WEAPONS:
+            weapon_panel.work = Work.NONE
+            weapon_panel.slot = 0
+            weapon_panel.refresh(row, feedback)
         queue_redraw()
 
 func _act(sell: bool) -> void:
     if sell and (page != 0 or row < 4):
         return
     match page:
+        WEAPONS:
+            if row == book.armory.equipped:
+                return
+            feedback = journey.equip_from_bag(row)
         0:
             if row == 0: feedback = journey.use_tonic()
             elif row <= 3:
@@ -173,17 +281,28 @@ func _draw() -> void:
     Style.panel(self,Rect2(20,9,600,342))
     Style.dial(self,Vector2(487,189),109,Color("#c99c631e"))
     _text(37,35,"旅 人 行 记",GOLD,17)
-    for k in 12:
-        var at := Vector2(151+k*13,29)
-        Style.gem(self,at,4,Style.GOLD if k < book.records.size() else Style.BRASS,1.55)
-        if k >= book.records.size(): Style.gem(self,at,2.8,Style.INK,1.5)
-    _text(342,34,book.time_text()+"     银币 %d     Esc  关闭" % book.coins,MUTED,12)
+    if page == WEAPONS:
+        var hint := "W / S  选择武器     A / D  翻页"
+        if weapon_panel.work == Work.REROLL:
+            hint = "W / S  或点击选择元素、数值词条"
+        elif weapon_panel.work != Work.NONE:
+            hint = "确认前可取消，锻造后自动保存"
+        _text(155,34,feedback if feedback else hint,(Color("#ff947e") if feedback.contains("失败") else MINT) if feedback else MUTED,12)
+        _text(530,34,"O  关闭背包",MUTED,12)
+    else:
+        for k in 12:
+            var at := Vector2(151+k*13,29)
+            Style.gem(self,at,4,Style.GOLD if k < book.records.size() else Style.BRASS,1.55)
+            if k >= book.records.size(): Style.gem(self,at,2.8,Style.INK,1.5)
+        _text(342,34,book.time_text()+"     银币 %d     Esc  关闭" % book.coins,MUTED,12)
     for i in TABS.size():
         var x := 36+i*TAB_WIDTH
         draw_rect(Rect2(x,46,TAB_WIDTH-1,28),Color("#0e1725"))
         if i == page:
             Style.select(self,Rect2(x,46,TAB_WIDTH-1,28))
-        Style.caption(self,TABS[i],x+56,65,14,GOLD if page == i else MUTED)
+        Style.caption(self,TABS[i],x+TAB_WIDTH/2,65,14,GOLD if page == i else MUTED)
+    if page == WEAPONS:
+        return
     for i in lines.size():
         if i == row:
             Style.fade(self,boxes[i],Color("#73503d"),Color("#75513700"))

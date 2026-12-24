@@ -63,13 +63,18 @@ func _run() -> void:
     level = load("res://scenes/levels/Treasury.tscn").instantiate()
     root.add_child(level)
     player = level.player
+    # 直接进入钢琴房需要空进度，入场后再固定普通剑，以便检查机关的命中次数。
+    player.equip_weapon(preload("res://scripts/weapon/WeaponGenerator.gd").generate(45))
+    level.journey.book.combat_rng.seed = 45 ^ 0x41B723F5
     room = level._treasury
     boss = room._canon
     room.crown_collected.connect(func(): crowns += 1)
     _check(level.profession_id == "knight" and level.get_current_profession()["name"] == "骑士",
         "knight is the default profession")
     var knight = player.visual.get_node("Knight")
-    _check(knight.visible and knight.texture == knight.IDLE_SHEET, "knight visible on entry")
+    _check(knight.visible and knight.texture == preload("res://assets/descent/player/knight_held.png")
+        and knight.weapon_hand.visible and knight.weapon_hand.get_node("WeaponVisual").get_child_count() == 3,
+        "equipped knight visible on entry")
     var cell := Vector2i(knight.texture.get_size()) / Vector2i(knight.hframes, knight.vframes)
     var idle: Image = knight.texture.get_image().get_region(Rect2i(Vector2i.ZERO, cell))
     # Measure the helmet above the body. The animated soul behind the head

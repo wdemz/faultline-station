@@ -4,7 +4,7 @@ const Layout = preload("res://scripts/descent/DescentLayout.gd")
 const Style = preload("res://scripts/ui/BelfryStyle.gd")
 const NAMES := ["索马瑞","沃恩科","方丈","维洛斯","瓦尔卡斯","艾兰瑟"]
 const ITEMS := ["神赐山的行龛","龙骑兵的断缰","旧拳谱","斩魔湖的军牌","封蜡培养瓶","一封种子信"]
-const HINTS := ["从医室登上高廊，在悬台前祭拜","上段竖井的半圈平台，向左找","剧院后台，两道幕布之间",
+const HINTS := ["二段跳登上医室窗台，进高廊祭拜","上段竖井的半圈平台，向左找","剧院后台，两道幕布之间",
     "赌坊与斗兽场之间的铁栅廊","解剖剧场地窖，灯火右边","凡间长街，剧院雨棚前"]
 const COLORS := [Color("#ffe4a2"),Color("#8edaff"),Color("#90edcf"),Color("#ff9a87"),Color("#d6a3ff"),Color("#cced8b")]
 const SITES := {
@@ -62,9 +62,16 @@ func prompt() -> String:
         return "N  合读六陆遗闻" if journey.book.leaves.size()==6 else "N  查看六陆线索   ·   %d / 6" % journey.book.leaves.size()
     if index >= 0:
         if index == 0 and not journey.book.gallery_open(): return "N  祭拜行龛  ·  开启教堂侧门"
+        if index == 0 and journey.level.progress.get(Layout.HOIST_OPEN)!=true:
+            return "左上方有吊链  ·  二段跳登上断梁    N  重读"
         return "N  " + ("重读" if index in journey.book.leaves else "查验") + "  ·  " + ITEMS[index]
-    if journey.level.section == Layout.GALLERY and not journey.book.gallery_open() and not journey.foe:
-        return "站在悬台下，跳到最高处再按空格" if AbilityManager.has_ability("double_jump") else "悬台需要二段跳  ·  可从右侧回医室，去赐器室寻找"
+    if journey.level.section == Layout.GALLERY and not journey.foe:
+        if not journey.book.gallery_open():
+            return "登上中央悬台  ·  跳到最高处再按空格" if AbilityManager.has_ability("double_jump") else "悬台需要二段跳  ·  可从右侧回医室，去赐器室寻找"
+        if journey.level._standing_on_floor(Layout.ROSE_FORK.position.y):
+            return "←  吊篮绞盘      ·      冠梁  →"
+        if journey.level._standing_on_floor(Layout.FLOOR) and journey.level.nearby_route.is_empty():
+            return "←  教堂窗台      ·      医室  →"
     return ""
 
 func inspect_site() -> void:
@@ -101,16 +108,12 @@ func _draw() -> void:
     if not journey or journey.foe: return
     if journey.level.section=="heaven" and not journey.level._treasury_view:
         for x in [Layout.GALLERY_WEST_X,Layout.GALLERY_EAST_X]:
-            var lit: bool = journey.book.gallery_open() or x==Layout.GALLERY_EAST_X
-            var tint := Style.GOLD if lit else Style.STEEL
-            var p := Vector2(x,Layout.FLOOR-62)
-            draw_line(p+Vector2(0,30),p+Vector2(0,59),Color(tint,.7))
-            draw_arc(p+Vector2(0,59),21,0,TAU,32,Color(tint,.55),1,true)
-            draw_circle(p,16,Style.INK)
-            draw_arc(p,16,0,TAU,32,tint,1.5,true)
+            var lit: bool = journey.book.gallery_open()
+            var tint := Style.SEA if lit else Style.GOLD
+            var p := Vector2(x,Layout.FLOOR-14)
+            draw_arc(p,13,0,TAU,32,Style.INK,4,true)
+            draw_arc(p,13,0,TAU,32,tint,1.5,true)
             emblem(self,0,p,tint)
-            if not lit:
-                draw_line(p-Vector2(14,-14),p+Vector2(14,-14),Style.BRASS,3)
     for site in sites:
         var i: int = site[0]
         if i == 0: continue

@@ -21,8 +21,8 @@ enum Stage { DARK, ASKED, OPEN, GIFT_PROMISED, TOUCHED, FUSED, COMPLETE }
 
 const GIRL := preload("res://assets/descent/details/infirmary_girl.png")
 const QUILT := preload("res://assets/descent/details/infirmary_quilt.png")
-const SKY := preload("res://assets/descent/parallax/04/gallery_sky_v2.png")
-const ISLANDS := preload("res://assets/descent/parallax/04/gallery_islands_v2.png")
+const SKY := preload("res://assets/descent/parallax/04/gallery_sky_blood.png")
+const ISLANDS := preload("res://assets/descent/parallax/04/gallery_islands_blood.png")
 # Both v2 layers share the original composition, but have different pixel dimensions.
 const VISTA_SIZE := Vector2(268, 130)
 const WING_PIXELS := [
@@ -264,7 +264,7 @@ func _process(delta: float) -> void:
         _dialogue.hide()
     var hint := _hint()
     _objective.text = hint
-    _objective.visible = active and not hint.is_empty()
+    _objective.visible = active and not hint.is_empty() and _level.nearby_route.get("target")!=Layout.GALLERY
     queue_redraw()
     _effects.queue_redraw()
 

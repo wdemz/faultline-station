@@ -10,6 +10,7 @@ import { slots, bones } from './rig.mjs';
 const dir=fileURLToPath(new URL('./',import.meta.url));
 const root=resolve(dir,'../..');
 const draft=join(dir,'draft.json'), applied=join(dir,'applied.json');
+const snapshots=new Map(['/initial','/revision'].map(route=>[route,join(dir,route.slice(1)+'.json')]));
 const config=join(root,'config/character_scales.json');
 const player=join(root,'assets/descent/player');
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
@@ -18,7 +19,7 @@ const fallback={version:1,clips:{},layers:[],scales:{}};
 const resources=new Map();
 for(const name of ['index.html','studio.css','studio.mjs','rig.mjs'])
     resources.set('/pcg/'+name,join(dir,name));
-for(const name of ['knight_pixels','knight_motion','knight_run','knight_ballroom','knight_attacks'])
+for(const name of ['knight_pixels','knight_motion','knight_run','knight_ballroom','knight_attacks','weapon_moves'])
     resources.set('/'+name+'.mjs',resolve(dir,'../'+name+'.mjs'));
 for(const {bg} of Object.values(rooms)) {
     if(!/^[A-Za-z0-9]+$/.test(bg)) continue;
@@ -104,7 +105,15 @@ const server=createServer(async(req,res)=>{
     const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
     try {
         if(req.headers.host!==host) return send(403,{});
+        const snapshot=snapshots.get(req.url);
         if(req.method==='GET') {
+            if(snapshot) {
+                if(!existsSync(snapshot)) return send(404,{error:'尚未保存这个版本。'});
+                const project=read(snapshot);
+                validate(project);
+                for(const [id,r] of Object.entries(rooms)) project.scales[id]??=r.scale;
+                return send(200,{project});
+            }
             if(req.url==='/') {res.writeHead(302,{Location:'/pcg/index.html'});return res.end();}
             if(req.url==='/project') {
                 const catalog=read(config), hasDraft=existsSync(draft);
@@ -121,7 +130,7 @@ const server=createServer(async(req,res)=>{
                 return res.end(bytes);
             }
         }
-        if(req.method==='POST' && ['/draft','/apply'].includes(req.url)) {
+        if(req.method==='POST' && (snapshot||['/draft','/apply'].includes(req.url))) {
             if(req.headers.origin!==origin||req.headers['content-type']!=='application/json') return send(403,{});
             const chunks=[];
             let size=0;
@@ -132,7 +141,9 @@ const server=createServer(async(req,res)=>{
             }
             const p=JSON.parse(Buffer.concat(chunks));
             validate(p);
-            atomic(draft,JSON.stringify(p));
+            if(snapshot && existsSync(snapshot) && req.headers['if-none-match']==='*')
+                return send(409,{error:'该版本已存在。'});
+            atomic(snapshot||draft,JSON.stringify(p));
             if(req.url==='/apply') publish(p);
             return send(200,{ok:true});
         }

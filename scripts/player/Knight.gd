@@ -5,6 +5,8 @@ extends "res://scripts/descent/Pilgrim.gd"
 const IDLE_SHEET := preload("res://assets/descent/player/knight.png")
 const STRIKE_SHEET := preload("res://assets/descent/player/knight_strikes.png")
 const STANCE_SHEET := preload("res://assets/descent/player/knight_stances.png")
+const ARSENAL := preload("res://assets/descent/player/knight_arsenal_held.png")
+const Moves = preload("res://scripts/weapon/WeaponMoves.gd")
 const ROWS := [
     &"idle", &"run", &"jump", &"fall", &"land", &"double_jump", &"dash", &"wall", &"climb",
     &"swing", &"hurt", &"death", &"interact", &"pickup", &"hammer",
@@ -56,6 +58,23 @@ var _from_guard := false
 var _lower_guard := 0.0
 var _charge_start := Vector2i.ZERO
 var _show_sparks := false
+var inbetweens := false
+var half_pose := false
+var _half_sheets := {}
+var _base_sheet: Texture2D
+
+func half_sheet(sheet: Texture2D) -> Texture2D:
+    if not _half_sheets.has(sheet):
+        _half_sheets[sheet] = load(sheet.resource_path.get_basename() + "_half.png")
+    return _half_sheets[sheet]
+
+# Round on the doubled timeline and keep integer coordinates for all gameplay
+# consumers. Strike anticipation uses floor so a half step never advances a hit.
+func _sample(time: float, down := false) -> int:
+    var ticks := time * (2.0 if inbetweens else 1.0)
+    var cell := floori(ticks) if down else roundi(ticks)
+    half_pose = inbetweens and cell > 0 and cell % 2 == 1
+    return cell >> 1 if inbetweens else cell
 
 
 ## The transverse climbing view positions this same atlas using the hands.
@@ -65,6 +84,8 @@ static func configure_sprite(sprite: Sprite2D, sheet: Texture2D = IDLE_SHEET) ->
     # The longer combat clips run down the sheet, one column per move.
     sprite.hframes = FRAMES if sheet == IDLE_SHEET else (
         STRIKES.size() if sheet == STRIKE_SHEET else STANCES.size())
+    if sheet == ARSENAL:
+        sprite.hframes = Moves.CLIPS.size()
     sprite.vframes = ROWS.size() if sheet == IDLE_SHEET else STRIKE_FRAMES
     var half_frame := sprite.texture.get_size() / Vector2(sprite.hframes, sprite.vframes) * 0.5
     sprite.offset = half_frame - (FOOT if sheet == IDLE_SHEET else STRIKE_FOOT)
@@ -83,6 +104,11 @@ func _ready() -> void:
     position.y = _feet_y
     actor.action_cued.connect(_play_cue)
     _process(0.0)
+
+
+func _shot_origin(magic: bool) -> Vector2:
+    # 从接触帧计算出生点，不使用上一渲染帧的武器位置。物理更新早于渲染。
+    return to_global(Vector2(77, -51) if magic else Vector2(48, -65))
 
 
 func _play_cue(action: StringName, duration: float) -> void:
@@ -166,6 +192,7 @@ func _select_animation() -> StringName:
 func _process(delta: float) -> void:
     # Tween-driven interactions can pause the player controller, so their poses
     # run on the render clock. A scene pause still freezes this node normally.
+    half_pose = false
     if _cue_time >= _cue_length or actor.state in [State.DEATH, State.HURT]:
         _cue = &""
     var next := _select_animation()
@@ -193,11 +220,11 @@ func _process(delta: float) -> void:
         if next in [&"climb", &"wall"]:
             _grip_y = actor.global_position.y
             _reaching_wall = actor.wall_approach
-        if next in [&"guard", &"charge"] and texture == STRIKE_SHEET and frame_coords.y >= CONTACT_FRAME:
+        if next in [&"guard", &"charge"] and _base_sheet == STRIKE_SHEET and frame_coords.y >= CONTACT_FRAME:
             _handoff = frame_coords
         if next == &"charged":
-            _charge_start = frame_coords if animation == &"charge" and texture == STANCE_SHEET else Vector2i.ZERO
-            if texture == STRIKE_SHEET:
+            _charge_start = frame_coords if animation == &"charge" and _base_sheet == STANCE_SHEET else Vector2i.ZERO
+            if _base_sheet == STRIKE_SHEET:
                 _charge_start.x = STANCES.find(&"charge_ready")
         _from_guard = animation in STRIKES or animation in [&"guard", &"parry", &"block"] or (
             animation == &"sheathe" and _elapsed < Player.COMBO_WINDOW + 0.06)
@@ -206,11 +233,12 @@ func _process(delta: float) -> void:
             _short_stop = roundi(_cycle * FRAMES) if _start_stride else -1
         _start_stride = next == &"run" and (animation in [&"idle", &"brake", &"land", &"sheathe",
             &"hurt", &"guard", &"interact", &"hammer"] or animation in STRIKES)
-        _finish_swing = (next in STRIKES and next != &"air_attack") or next == &"sheathe"
+        _finish_swing = (next in STRIKES and next != &"air_attack" and actor.weapon_motion() == &"") or next == &"sheathe"
         animation = next
         _elapsed = 0.0
         _cycle = 0.0
     var pose := _pose(delta)
+    var move: StringName = actor.weapon_motion() if animation in STRIKES or animation == &"charge" else &""
     var sheet := STRIKE_SHEET if animation in STRIKES else (
         STANCE_SHEET if animation in STANCES else IDLE_SHEET)
     # A tap can release the charge while the sword is still on the back.
@@ -224,9 +252,22 @@ func _process(delta: float) -> void:
         sheet = STRIKE_SHEET
     elif tuck:
         sheet = STANCE_SHEET
-    if texture != sheet:
+    if move != &"":
+        sheet = ARSENAL
+        recover = false
+        tuck = false
+        quick_draw = false
+        if animation == &"charge":
+            pose = _sample(minf(10.0, actor.charge_progress * 44.0), true)
+        elif animation == &"charged" and pose < CONTACT_FRAME:
+            pose = 10 + floori(pose / 3.0)
+            half_pose = false
+    if _base_sheet != sheet:
         configure_sprite(self, sheet)
-    if recover:
+        _base_sheet = sheet
+    if sheet == ARSENAL:
+        frame_coords = Vector2i(Moves.CLIPS.find(move), clampi(pose, 0, STRIKE_FRAMES - 1))
+    elif recover:
         var settle := smoothstep(0.0, HANDOFF_TIME, _elapsed + 1.0 / 60.0)
         frame_coords = Vector2i(_handoff.x, roundi(lerpf(_handoff.y, STRIKE_FRAMES - 1, settle)))
     elif tuck:
@@ -236,7 +277,7 @@ func _process(delta: float) -> void:
         frame_coords = Vector2i(STANCES.find(&"sheathe"), tuck_frame)
     elif quick_draw:
         frame_coords = Vector2i(_charge_start.x, roundi(lerpf(_charge_start.y, 10.0, pose / 6.0)))
-    elif texture != IDLE_SHEET:
+    elif sheet != IDLE_SHEET:
         var clip := animation
         if animation == &"attack" and _from_guard:
             clip = &"ready_slash"
@@ -244,11 +285,23 @@ func _process(delta: float) -> void:
             clip = &"draw_chain"
         elif _from_guard and (animation == &"charge" or (animation == &"guard" and actor.guarding)):
             clip = &"guard_ready" if animation == &"guard" else &"charge_ready"
-        var clips := STRIKES if texture == STRIKE_SHEET else STANCES
+        var clips := STRIKES if sheet == STRIKE_SHEET else STANCES
         frame_coords = Vector2i(clips.find(clip), clampi(pose, 0, STRIKE_FRAMES - 1))
     else:
         var clip := &"start_run" if _start_stride or (animation == &"brake" and _short_stop >= 0) else animation
         frame_coords = Vector2i(clampi(pose, 0, FRAMES - 1), ROWS.find(clip))
+    if recover or tuck or quick_draw:
+        half_pose = false
+    if weapon_hand:
+        var combat := sheet != IDLE_SHEET
+        var clips: Array = (STRIKES if sheet == STRIKE_SHEET else STANCES) if combat else ROWS
+        if sheet == ARSENAL:
+            clips = Moves.CLIPS
+        var shown: StringName = clips[frame_coords.x if combat else frame_coords.y]
+        weapon_hand.follow_knight(self, sheet, shown, frame_coords, half_pose, combat,
+            STRIKE_FOOT if combat else FOOT)
+    if not weapon_hand or not weapon_hand.visible:
+        texture = half_sheet(sheet) if half_pose else sheet
     if animation in [&"climb", &"swing", &"wall", &"mantle", &"offer", &"glide", &"lead", &"twirl", &"sway"]:
         scale = Vector2.ONE
     else:
@@ -299,28 +352,30 @@ func _diamond(p: Vector2, color: Color, radius: int) -> void:
 func _pose(delta: float) -> int:
     if animation in STRIKES:
         # Keep the visual impact on the physics hit even during a slow frame.
+        if actor.contact_tick == Engine.get_physics_frames():
+            return CONTACT_FRAME
         var progress := actor.attack_progress()
         var contact := actor.attack_contact()
         if progress < contact:
-            return floori(CONTACT_FRAME * progress / contact)
-        return CONTACT_FRAME + floori((STRIKE_FRAMES - CONTACT_FRAME) *
-            (progress - contact) / maxf(0.001, 1.0 - contact))
+            return _sample(CONTACT_FRAME * progress / contact,true)
+        return CONTACT_FRAME + _sample((STRIKE_FRAMES - CONTACT_FRAME) *
+            (progress - contact) / maxf(0.001, 1.0 - contact),true)
     match animation:
         &"guard":
-            return roundi(_lower_guard * (STRIKE_FRAMES - 1))
+            return _sample(_lower_guard * (STRIKE_FRAMES - 1))
         &"charge":
-            return mini(floori(actor.charge_progress * STRIKE_FRAMES + 0.0001), 8 + 9 * actor.charge_level)
+            return _sample(minf(actor.charge_progress * STRIKE_FRAMES + 0.0001, 8 + 9 * actor.charge_level),true)
         &"block", &"parry":
-            return roundi((1.0 - actor.guard_flash / Player.GUARD_FLASH_TIME) * (STRIKE_FRAMES - 1))
+            return _sample((1.0 - actor.guard_flash / Player.GUARD_FLASH_TIME) * (STRIKE_FRAMES - 1))
         &"sheathe":
             var time := _elapsed - Player.COMBO_WINDOW
             if time < 0.0 and time + delta >= 0.0:
                 Soundscape.action("sheathe", -21)
-            return roundi(maxf(0.0, time) / SHEATHE_TIME * (STRIKE_FRAMES - 1))
+            return _sample(maxf(0.0, time) / SHEATHE_TIME * (STRIKE_FRAMES - 1))
         &"brake":
             if _short_stop >= 0:
-                return roundi(_short_stop * maxf(0.0, 1.0 - (_elapsed + 1.0 / 60.0) / BRAKE_TIME))
-            return _brake_phase * 4 + mini(3, floori(_elapsed * 4.0 / BRAKE_TIME))
+                return _sample(_short_stop * maxf(0.0, 1.0 - (_elapsed + 1.0 / 60.0) / BRAKE_TIME))
+            return _brake_phase * 4 + _sample(minf(3.0, _elapsed * 4.0 / BRAKE_TIME),true)
         &"run", &"stairs":
             var steps := animation == &"stairs"
             var speed := actor.velocity.length() if steps else absf(actor.velocity.x)
@@ -332,7 +387,7 @@ func _pose(delta: float) -> int:
             _cycle = fposmod(next_cycle, 1.0)
             if _cycle >= 0.25:
                 _start_stride = false
-            return roundi(_cycle * FRAMES) % FRAMES
+            return _sample(_cycle * FRAMES) % FRAMES
         &"wall", &"climb":
             if actor.wall_approach:
                 return mini(2, floori(_elapsed * 60.0))
@@ -353,36 +408,36 @@ func _pose(delta: float) -> int:
                 Soundscape.action("grip", -25)
             _cycle = fposmod(next_cycle, 1.0)
             _grip_y = actor.global_position.y
-            return CLIMB_START + roundi(_cycle * (FRAMES - CLIMB_START)) % (FRAMES - CLIMB_START)
+            return CLIMB_START + _sample(_cycle * (FRAMES - CLIMB_START)) % (FRAMES - CLIMB_START)
         &"swing":
-            return floori(_elapsed * FRAMES) % FRAMES
+            return _sample(_elapsed * FRAMES,true) % FRAMES
         &"dash", &"mantle", &"offer", &"glide", &"lead", &"twirl", &"sway":
-            return roundi(actor.motion_progress * (FRAMES - 1))
+            return _sample(actor.motion_progress * (FRAMES - 1))
         &"jump", &"fall":
             var speed := absf(actor.velocity.y) / absf(float(actor.tuning["jump_force"]))
-            return roundi((1.0 - speed if animation == &"jump" else speed) * (FRAMES - 1))
+            return _sample((1.0 - speed if animation == &"jump" else speed) * (FRAMES - 1))
         &"land":
             # Remap the sampled depth, keeping both soles on the floor.
             var peak := 2.0 / 7.0
             var time := 1.0 - _land_left / LAND_TIME
             if _cue == &"land":
-                return roundi(_cue_time / _cue_length * (FRAMES - 1))
+                return _sample(_cue_time / _cue_length * (FRAMES - 1))
             var depth := time / peak if time < peak else (1.0 - time) / (1.0 - peak)
             if _land_strength > 0.95:
-                return roundi(time * (FRAMES - 1))
-            return roundi((1.0 - depth * (0.33 + _land_strength * 0.37)) * (FRAMES - 1))
+                return _sample(time * (FRAMES - 1))
+            return _sample((1.0 - depth * (0.33 + _land_strength * 0.37)) * (FRAMES - 1))
         &"death":
-            return floori(_elapsed / float(actor.tuning["death_delay"]) * FRAMES)
+            return _sample(_elapsed / float(actor.tuning["death_delay"]) * FRAMES,true)
         &"vault":
             var progress := actor.motion_progress if actor.motion_action == &"vault" else _cue_time / _cue_length
-            return roundi(progress * (FRAMES - 1))
+            return _sample(progress * (FRAMES - 1))
         &"hurt":
             var duration := float(actor.tuning["hurt_time"]) if actor.hurt_left > 0.0 else _cue_length
             var left := actor.hurt_left if actor.hurt_left > 0.0 else duration - _cue_time
             var recovery := minf(5.0 / 60.0, duration * 0.46)
             if left < recovery:
-                return roundi(lerpf(23.0, 13.0, left / recovery))
-            return roundi(13.0 * (duration - left) / maxf(0.001, duration - recovery))
+                return _sample(lerpf(23.0, 13.0, left / recovery))
+            return _sample(13.0 * (duration - left) / maxf(0.001, duration - recovery))
         &"idle":
-            return floori(_elapsed * FRAMES / 1.6) % FRAMES
-    return floori(_cue_time / maxf(_cue_length, 0.001) * FRAMES)
+            return _sample(_elapsed * FRAMES / 1.6,true) % FRAMES
+    return _sample(_cue_time / maxf(_cue_length, 0.001) * FRAMES,true)

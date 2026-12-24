@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96" viewBox="0 0 160 96" fill="#17192f" shape-rendering="crispEdges">
+<!-- 短刃 -->
+<path d="M18 8h2v7h-1v6h-6v-7h1v-2h2v-2h2z"/><path fill="#8398b7" d="M18 10h1v5h-1v5h-4v-6h1v-2h2v-1h1z"/><path fill="#efffff" d="M18 10h1v2h-2v2h-1v3h-1v3h-1v-6h1v-2h2v-1h1z"/>
+<path d="M51 6h2v6h-1v4h-2v5h-5v-4h-2v-4h2v-2h3V9h2V7h1z"/><path fill="#379876" d="M51 8h1v4h-1v3h-2v5h-3v-4h-2v-2h2v-2h3v-2h2z"/><path fill="#cdffd2" d="M51 8h1v2h-1v1h-2v2h-2v2h-3v-1h2v-2h3v-2h2z"/>
+<path d="M79 5h2v3h1v3h2v4h1v3h-2v3h-6v-3h-2v-3h1v-4h2V8h1z"/><path fill="#3f71c1" d="M79 8h2v4h2v4h1v1h-2v3h-4v-3h-2v-1h1v-4h2z"/><path fill="#a2edff" d="M79 8h1v12h-2v-3h-2v-1h1v-4h2zM82 13h1v3h-1z"/><path fill="#fff" d="M79 9h1v4h-1zM77 13h1v3h-1z"/>
+<path d="M116 5h3v3h-1v3h-2v3h-1v3h2v2h-2v2h-7v-5h-2v-4h2v-2h4V8h2V7h2z"/><path fill="#994ea9" d="M116 6h2v2h-1v2h-2v3h-1v5h2v1h-2v1h-5v-5h-2v-2h2v-2h4V9h2V8h1z"/><path fill="#f9c9ff" d="M116 6h2v1h-2v2h-1v1h-2v2h-3v2h-3v-1h2v-2h4V9h2V8h1zM110 16h2v2h-2z"/>
+<path d="M143 4h2v3h2v3h1v3h2v5h-2v3h-8v-3h-2v-5h2v-3h1V7h2z"/><path fill="#e36d2f" d="M143 7h2v1h1v3h1v3h2v3h-2v3h-6v-3h-2v-3h2v-3h1V8h1z"/><path fill="#ffdb73" d="M143 7h2v4h1v3h2v2h-2v3h-4v-3h-2v-2h2v-3h1z"/><path fill="#fffad3" d="M143 7h1v5h-1v2h-1v2h-2v-2h2v-3h1zM143 16h2v2h-2z"/><path fill="#be3939" d="M143 13h2v2h-2z"/>
+<!-- 护手 -->
+<path d="M11 51h10v4H11zM42 49h3v2h9v4H44v-1h-2zM74 52h3v-2h6v2h3v3H74zM105 49h4v2h8v2h2v3h-4v-1h-8v-2h-2zM137 48h2v2h3v1h4v-1h3v-2h2v6h-4v2h-6v-2h-4z"/>
+<path fill="#d1996a" d="M12 52h8v2h-8z"/><path fill="#73cda4" d="M43 50h1v2h9v2h-8v-1h-2z"/><path fill="#7edfff" d="M75 53h3v-2h4v2h3v1H75z"/><path fill="#db98e9" d="M106 50h2v2h8v2h2v1h-2v-1h-8v-2h-2z"/><path fill="#ffda68" d="M138 50h1v1h3v1h4v-1h3v-1h1v3h-4v2h-4v-2h-4z"/>
+<path fill="#fff" d="M15 52h2v1h-2zM47 52h2v1h-2zM79 52h2v2h-2zM111 52h2v2h-2z"/><path fill="#f04432" d="M143 52h2v2h-2z"/>
+<!-- 短柄 -->
+<path d="M14 84h4v8h-4zM46 84h4v4h1v4h-6v-4h1zM78 84h4v6h-1v3h-2v-3h-1zM110 84h4v4h2v3h-2v2h-4zM142 84h4v5h2v3h-8v-3h2z"/>
+<path fill="#be8456" d="M15 85h2v6h-2z"/><path fill="#59c98e" d="M47 85h2v6h-2z"/><path fill="#609af3" d="M79 85h2v5h-2z"/><path fill="#be73b9" d="M111 85h2v7h-2zM113 89h2v1h-2z"/><path fill="#e47b38" d="M143 85h2v6h-2z"/>
+<path fill="#ffe295" d="M15 90h2v1h-2zM46 89h4v1h-4zM79 88h2v1h-2zM111 90h2v1h-2zM141 90h6v1h-6z"/>
+</svg>

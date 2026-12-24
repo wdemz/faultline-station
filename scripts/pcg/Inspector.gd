@@ -22,6 +22,7 @@ var buttons := {}
 var tracing := PackedVector2Array()
 var show_pieces := false
 var avatar := preload("res://scripts/pcg/ActorPreview.gd").new()
+var review := preload("res://scripts/pcg/Review.gd").new()
 
 func _process(delta: float) -> void:
     if avatar.active: avatar.tick(delta,self)
@@ -35,9 +36,11 @@ func _ready() -> void:
     process_mode = PROCESS_MODE_ALWAYS
     mouse_filter = MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    review.setup(self)
     hide()
 
 func _exit_tree() -> void:
+    if review.log.worker.is_started(): review.log.worker.wait_to_finish()
     if visible: get_tree().paused = false
 
 func _open() -> void:
@@ -49,6 +52,7 @@ func _open() -> void:
     queue_redraw()
 
 func _close() -> void:
+    if review.page: review.change(self,"")
     tracing.clear()
     show_pieces = false
     avatar.close(self)
@@ -67,16 +71,22 @@ func _input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed:
         key = event.physical_keycode if event.physical_keycode else event.keycode
     if not visible:
-        if key == KEY_F3 and not event.echo and not get_tree().paused:
+        if key in [KEY_F3,KEY_F4] and not event.echo and not get_tree().paused:
             get_viewport().set_input_as_handled()
             _open()
+            if key == KEY_F4: review.open(self,"issue")
+        return
+    if event is InputEventMouse: hover = event.position
+    if review.page:
+        review.input(self,event,key)
         return
     get_viewport().set_input_as_handled()
+    if key == KEY_F4 and not event.echo and tracing.is_empty():
+        review.open(self,"issue")
+        return
     if selected != room and not world.props.live(selected):
         drag = ""
         selected = room
-    if event is InputEventMouse:
-        hover = event.position
     if avatar.active:
         if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
             for id in buttons:
@@ -118,6 +128,11 @@ func _input(event: InputEvent) -> void:
         _finish()
         match key:
             KEY_ESCAPE,KEY_F3: _close()
+            KEY_F2:
+                var workshop := get_tree().get_first_node_in_group("terrain_workshop")
+                if workshop:
+                    _close()
+                    workshop.open_level()
             KEY_TAB: _act("dock")
             KEY_V: _act("outline")
             KEY_S: if event.ctrl_pressed: _act("save")
@@ -251,6 +266,9 @@ func _click(event: InputEventMouseButton) -> void:
 
 func _act(id: String, step := 1) -> void:
     message = ""
+    if id in ["issue","versions"]:
+        review.open(self,id)
+        return
     if avatar.active and id not in ["undo","redo","close","dock","save"]:
         avatar.act(id,self,step)
         return
@@ -293,8 +311,12 @@ func _act(id: String, step := 1) -> void:
             if world.regions.has(record[0]): room = record[0]
             selected = record[0] if world.props.live(record[0]) else room
         "save":
+            if world.active_version=="initial" and world.versions.has("revision") and world.versions.revision!=world.edits:
+                review.open(self,"versions")
+                review.act(self,"save_revision")
+                return
             var error: Error = world.save_edits()
-            message = "配置已保存" if error==OK else "保存失败 · "+error_string(error)
+            message = "已保存改版" if error==OK else "保存失败 · "+error_string(error)
 
 func _text(s: String, p: Vector2, width: int, tint: Color, px := 12, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
     draw_string(get_theme_default_font(),p,s,align,width,px,tint)
@@ -307,6 +329,9 @@ func _button(id: String, label: String, rect: Rect2, accent := false) -> void:
 
 func _draw() -> void:
     if not visible: return
+    if review.page:
+        review.draw(self)
+        return
     if show_pieces and not avatar.active:
         for key in world.props.painted.pieces:
             if not world.props.live(key): continue
@@ -329,10 +354,14 @@ func _draw() -> void:
     Style.panel(self,Rect2(0,0,WIDTH,344))
     buttons.clear()
     if _has_knight():
-        _text("PCG",Vector2(11,20),38,Style.GOLD,13,HORIZONTAL_ALIGNMENT_LEFT)
+        if avatar.active:
+            _button("issue","记录",Rect2(10,6,39,20))
+        else:
+            _button("outline","轮廓",Rect2(10,6,39,20),show_pieces)
         _button("avatar","角色",Rect2(52,6,53,20),avatar.active)
     else:
-        _text("开发者 · PCG",Vector2(11,20),96,Style.GOLD,13,HORIZONTAL_ALIGNMENT_LEFT)
+        _text("PCG",Vector2(11,20),38,Style.GOLD,13,HORIZONTAL_ALIGNMENT_LEFT)
+        _button("outline","轮廓",Rect2(52,6,53,20),show_pieces)
     _button("dock","换边",Rect2(108,6,38,20))
     _button("room","场景",Rect2(149,6,38,20),selected==room and not avatar.active)
     _button("close","×",Rect2(190,6,26,20))
@@ -367,7 +396,7 @@ func _draw() -> void:
     _button("undo","撤销",Rect2(138,263,38,23))
     _button("redo","重做",Rect2(179,263,37,23))
     var dirty: bool = world.saved != world.edits
-    _button("save","保存配置" + (" *" if dirty else ""),Rect2(10,292,85,23),true)
-    _button("outline","V  轮廓",Rect2(99,292,58,23),show_pieces)
-    _text("F3  返回",Vector2(159,308),57,Style.GOLD)
-    _text(message if message else "Alt 拖圈拆分 · Ctrl 放置 · Shift 调色",Vector2(6,333),214,Style.SEA,11)
+    _button("save","保存改版" + (" *" if dirty else ""),Rect2(10,292,73,23),true)
+    _button("versions","版本·"+world.version_label(),Rect2(86,292,67,23))
+    _button("issue","记问题",Rect2(156,292,60,23))
+    _text(message if message else "F2 地形 · Alt 拆分 · Ctrl 放置 · Shift 调色",Vector2(6,333),214,Style.SEA,11)
